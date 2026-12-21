@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
-  Search,
+  Search, ChevronDown,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
 } from 'lucide-react';
 import { formatDate } from '@/lib/date';
@@ -15,43 +15,126 @@ import { cn } from '@/lib/utils';
 interface AuditoriaEntry {
   id: number;
   modulo: string;
-  accion: 'CREAR' | 'EDITAR' | 'ELIMINAR';
+  accion: string;
   usuarioAfectado: string;
   realizadoPor: string;
   detalles?: Record<string, unknown>;
   createdAt: string;
 }
 
+type Cambios = Record<string, { antes: unknown; despues: unknown }>;
+
 const PAGE_SIZES = [10, 20, 50, 100];
 
-const ACCION_BADGE: Record<string, string> = {
-  CREAR:    'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400',
-  EDITAR:   'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400',
-  ELIMINAR: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400',
+const VERDE = 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400';
+const AZUL  = 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400';
+const ROJO  = 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400';
+const AMBAR = 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400';
+const GRIS  = 'bg-gray-100 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300';
+
+const ACCIONES: Record<string, { label: string; badge: string }> = {
+  CREAR:          { label: 'Crear',            badge: VERDE },
+  EDITAR:         { label: 'Editar',           badge: AZUL },
+  ELIMINAR:       { label: 'Eliminar',         badge: ROJO },
+  CAMBIAR_ESTADO: { label: 'Cambiar estado',   badge: AZUL },
+  ASIGNAR:        { label: 'Asignar',          badge: AZUL },
+  LOGIN:          { label: 'Inicio de sesión', badge: GRIS },
+  LOGIN_FALLIDO:  { label: 'Login fallido',    badge: AMBAR },
+  LOGOUT:         { label: 'Cierre de sesión', badge: GRIS },
+  INGRESO_SVI:    { label: 'Ingreso al SVI',   badge: GRIS },
+  // Validación de pre-incidencias (SVI)
+  SELECCIONAR:         { label: 'Tomar (SVI)',                 badge: AMBAR },
+  CANCELAR:            { label: 'Devolver (SVI)',              badge: GRIS },
+  LIBERAR_DESCONEXION: { label: 'Liberada por desconexión',    badge: AMBAR },
+  LIBERAR_REINICIO:    { label: 'Liberada por reinicio',       badge: AMBAR },
+  APROBAR:             { label: 'Aprobar (SVI)',               badge: VERDE },
+  ERROR_APROBAR:       { label: 'Error al aprobar (SVI)',      badge: ROJO },
+  RECHAZAR:            { label: 'Rechazar (SVI)',              badge: ROJO },
+  EXPORTAR:       { label: 'Exportar',         badge: GRIS },
+  BLOQUEAR:       { label: 'Bloquear',         badge: ROJO },
+  DESBLOQUEAR:    { label: 'Desbloquear',      badge: VERDE },
+  SINCRONIZAR:    { label: 'Sincronizar',      badge: GRIS },
 };
 
 const MODULOS_FILTRO = [
-  { key: '',            label: 'Todos'       },
-  { key: 'Incidencias', label: 'Incidencias' },
-  { key: 'Usuarios',    label: 'Usuarios'    },
-  { key: 'Serenos',     label: 'Serenos'     },
-  { key: 'Catálogos',   label: 'Catálogos'   },
-  { key: 'Evidencias',  label: 'Evidencias'  },
-  { key: 'Reportes',    label: 'Reportes'    },
+  { key: '',                label: 'Todos'           },
+  { key: 'Sesión',          label: 'Sesión'          },
+  { key: 'Incidencias',     label: 'Incidencias'     },
+  { key: 'SVI',             label: 'SVI'             },
+  { key: 'Botón de pánico', label: 'Botón de pánico' },
+  { key: 'Usuarios',        label: 'Usuarios'        },
+  { key: 'Roles',           label: 'Roles'           },
+  { key: 'Serenos',         label: 'Serenos'         },
+  { key: 'Catálogos',       label: 'Catálogos'       },
+  { key: 'Evidencias',      label: 'Evidencias'      },
+  { key: 'Reportes',        label: 'Reportes'        },
 ];
 
-const ACCIONES_FILTRO = [
-  { key: '',         label: 'Todas'    },
-  { key: 'CREAR',    label: 'Crear'    },
-  { key: 'EDITAR',   label: 'Editar'   },
-  { key: 'ELIMINAR', label: 'Eliminar' },
-];
+// Nombres legibles de los campos que se guardan en "cambios" y "datos"
+const CAMPOS: Record<string, string> = {
+  codigoIncidencia: 'Código', unidadId: 'Unidad', tipoCasoId: 'Tipo de caso',
+  subTipoCasoId: 'Subtipo', tipoReportanteId: 'Tipo de reportante',
+  nombreReportante: 'Reportante', telefonoReportante: 'Teléfono', direccion: 'Dirección',
+  latitud: 'Latitud', longitud: 'Longitud', descripcion: 'Descripción',
+  descripcionIntervencion: 'Intervención', ocurridoEn: 'Ocurrido', registradoEn: 'Registrado',
+  atendidoEn: 'Atendido', doneAt: 'Ocurrido', severidadId: 'Severidad',
+  jurisdiccionId: 'Jurisdicción', situacionId: 'Situación', medioId: 'Medio',
+  operadorId: 'Operador', usuarioId: 'Registrado por', estadoProcesoId: 'Estado del proceso',
+  generoAgresorId: 'Género agresor', generoVictimaId: 'Género víctima',
+  severidadProcesoId: 'Severidad del proceso', nombreAgraviado: 'Agraviado',
+  telefonoAgraviado: 'Teléfono agraviado', habilitado: 'Habilitado', roles: 'Roles',
+  permisos: 'Permisos', jurisdicciones: 'Jurisdicciones', serenos: 'Serenos',
+  nombres: 'Nombres', apellidos: 'Apellidos', username: 'Usuario', email: 'Correo',
+  apoyoConvenio: 'Apoyo de convenio', participacionMotorizados: 'Motorizados',
+  tipoMotos: 'Tipo de motos', cargoSerenoId: 'Cargo', estado: 'Estado', motivo: 'Motivo',
+  ip: 'IP', ruta: 'Ruta', id: 'ID', origen: 'Origen', preincidenciaId: 'Pre-incidencia',
+  reportante: 'Reportante', dni: 'DNI', tipo: 'Tipo',
+  rol: 'Rol', error: 'Error', estado_anterior: 'Estado anterior',
+  nombre_reportante: 'Sereno', sereno_id: 'ID sereno', token_sub: 'ID de sesión del sereno',
+};
 
+// Por qué se devolvió una pre-incidencia en el SVI
+const ORIGENES: Record<string, string> = {
+  cerro_detalle:    'Cerró el detalle',
+  cerro_formulario: 'Cerró el formulario',
+  cerro_pagina:     'Cerró o recargó la página',
+};
+
+const ISO = /^\d{4}-\d{2}-\d{2}T/;
+
+function valor(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (Array.isArray(v)) return v.length ? v.join(', ') : '(ninguno)';
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+  if (typeof v === 'string' && ISO.test(v)) return formatDate(v, 'dd/MM/yyyy HH:mm');
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
+const campo = (k: string) => CAMPOS[k] ?? k;
+
+/** Resumen de una línea; el detalle completo se ve al expandir la fila. */
 function formatDetalles(entry: AuditoriaEntry): string {
-  const d = entry.detalles;
+  const d = entry.detalles as Record<string, any> | undefined;
   if (!d) return '—';
+  if (d.cambios) {
+    return Object.entries(d.cambios as Cambios)
+      .map(([k, x]) => `${campo(k)}: ${valor(x.antes)} → ${valor(x.despues)}`)
+      .join(' · ') || 'Sin cambios';
+  }
+  if (d.motivo) return `Motivo: ${d.motivo}`;
+  if (d.error) return `Error: ${d.error}`;
+  if (d.origen && ORIGENES[d.origen]) return ORIGENES[d.origen];
+  if (d.origen === 'SVI' && d.reportante) return `Sereno: ${d.reportante}`;
+  if (d.origen === 'SVI' && d.nombre_reportante) return `Sereno: ${d.nombre_reportante}`;
+  if (d.eliminado) return 'Ver datos eliminados';
+  if (d.datos) {
+    return Object.entries(d.datos as Record<string, unknown>)
+      .slice(0, 4).map(([k, v]) => `${campo(k)}: ${valor(v)}`).join(' · ');
+  }
+  if (d.ip && !d.codigoIncidencia) return `IP ${d.ip}`;
 
-  // Para incidencias, mostrar campos clave
+  // Registros anteriores a este formato
   const parts: string[] = [];
   if (d.codigoIncidencia) parts.push(`Cód: ${d.codigoIncidencia}`);
   if (d.direccion)        parts.push(`Dir: ${d.direccion}`);
@@ -64,6 +147,59 @@ function formatDetalles(entry: AuditoriaEntry): string {
   return parts.length ? parts.join(' · ') : JSON.stringify(d).slice(0, 120);
 }
 
+function DetalleCompleto({ entry }: { entry: AuditoriaEntry }) {
+  const d = (entry.detalles ?? {}) as Record<string, any>;
+  const cambios = d.cambios as Cambios | undefined;
+  const datos = (d.datos ?? d.eliminado) as Record<string, unknown> | undefined;
+  const extras = Object.entries(d).filter(([k]) => !['cambios', 'datos', 'eliminado'].includes(k));
+  return (
+    <div className="space-y-3 text-xs">
+      {cambios && Object.keys(cambios).length > 0 && (
+        <table className="w-full max-w-3xl">
+          <thead>
+            <tr className="text-left text-gray-500">
+              <th className="pr-4 pb-1 font-medium">Campo</th>
+              <th className="pr-4 pb-1 font-medium">Antes</th>
+              <th className="pb-1 font-medium">Después</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(cambios).map(([k, c]) => (
+              <tr key={k} className="align-top">
+                <td className="pr-4 py-0.5 font-medium text-gray-700 dark:text-gray-200">{campo(k)}</td>
+                <td className="pr-4 py-0.5 text-red-600 dark:text-red-400 break-words">{valor(c.antes)}</td>
+                <td className="py-0.5 text-green-700 dark:text-green-400 break-words">{valor(c.despues)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {datos && (
+        <div>
+          <p className="font-medium text-gray-600 dark:text-gray-300 mb-1">
+            {d.eliminado ? 'Datos eliminados' : 'Datos registrados'}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-0.5 max-w-3xl">
+            {Object.entries(datos).map(([k, v]) => (
+              <p key={k}>
+                <span className="text-gray-500">{campo(k)}:</span>{' '}
+                <span className="text-gray-800 dark:text-gray-100 break-words">{valor(v)}</span>
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+      {extras.length > 0 && (
+        <p className="text-gray-500 break-words">
+          {extras
+            .map(([k, v]) => `${campo(k)}: ${k === 'origen' ? (ORIGENES[String(v)] ?? valor(v)) : valor(v)}`)
+            .join(' · ')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function AuditoriaPage() {
   const [page, setPage]     = useState(1);
   const [limit, setLimit]   = useState(20);
@@ -71,6 +207,9 @@ export default function AuditoriaPage() {
   const [debounced, setDebounced] = useState('');
   const [modulo, setModulo] = useState('');
   const [accion, setAccion] = useState('');
+  const [desde, setDesde]   = useState('');
+  const [hasta, setHasta]   = useState('');
+  const [abierta, setAbierta] = useState<number | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => { setDebounced(search); setPage(1); }, 300);
@@ -78,15 +217,17 @@ export default function AuditoriaPage() {
   }, [search]);
 
   // Reset page when filters change
-  useEffect(() => { setPage(1); }, [modulo, accion]);
+  useEffect(() => { setPage(1); }, [modulo, accion, desde, hasta]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['auditoria', page, limit, modulo, debounced, accion],
+    queryKey: ['auditoria', page, limit, modulo, debounced, accion, desde, hasta],
     queryFn: async () => {
       const params: Record<string, string> = { page: String(page), limit: String(limit) };
-      if (modulo)   params.modulo = modulo;
+      if (modulo)    params.modulo = modulo;
       if (debounced) params.search = debounced;
-      if (accion)   params.accion = accion;
+      if (accion)    params.accion = accion;
+      if (desde)     params.desde = desde;
+      if (hasta)     params.hasta = hasta;
       const { data } = await api.get('/auditoria/usuarios', { params });
       return data;
     },
@@ -98,6 +239,7 @@ export default function AuditoriaPage() {
   const totalPages = meta?.totalPages ?? 1;
   const startRow   = total === 0 ? 0 : (page - 1) * limit + 1;
   const endRow     = Math.min(page * limit, total);
+  const hayFiltros = !!(search || modulo || accion || desde || hasta);
 
   return (
     <div className="space-y-3">
@@ -105,7 +247,9 @@ export default function AuditoriaPage() {
       {/* Encabezado */}
       <div>
         <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Auditoría</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400">Registro de acciones realizadas en el sistema</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">
+          Quién hizo qué y cuándo. Haz clic en un registro para ver qué cambió.
+        </p>
       </div>
 
       {/* Filtros */}
@@ -121,57 +265,50 @@ export default function AuditoriaPage() {
           />
         </div>
 
-        {/* Módulo */}
-        <div className="flex items-center gap-1 flex-wrap">
-          {MODULOS_FILTRO.map((m) => (
-            <button
-              key={m.key}
-              onClick={() => setModulo(m.key)}
-              className={cn(
-                'text-xs px-3 py-1.5 rounded-full border font-medium transition-colors',
-                modulo === m.key
-                  ? 'bg-green-600 text-white border-green-600'
-                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-green-400'
-              )}
-            >
-              {m.label}
-            </button>
-          ))}
+        {/* Acción y fechas */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            value={accion}
+            onChange={(e) => setAccion(e.target.value)}
+            className="h-9 text-sm border border-gray-300 dark:border-gray-600 rounded-md px-2 bg-white dark:bg-gray-800 dark:text-gray-300 focus:outline-none"
+          >
+            <option value="">Todas las acciones</option>
+            {Object.entries(ACCIONES).map(([k, a]) => <option key={k} value={k}>{a.label}</option>)}
+          </select>
+          <Input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="h-9 w-36 text-sm" title="Desde" />
+          <Input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="h-9 w-36 text-sm" title="Hasta" />
         </div>
+      </div>
 
-        {/* Acción */}
-        <div className="flex items-center gap-1">
-          {ACCIONES_FILTRO.map((a) => (
-            <button
-              key={a.key}
-              onClick={() => setAccion(a.key)}
-              className={cn(
-                'text-xs px-3 py-1.5 rounded-full border font-medium transition-colors',
-                accion === a.key
-                  ? a.key === 'CREAR'    ? 'bg-green-600 text-white border-green-600'
-                  : a.key === 'EDITAR'   ? 'bg-blue-600 text-white border-blue-600'
-                  : a.key === 'ELIMINAR' ? 'bg-red-600 text-white border-red-600'
-                  : 'bg-gray-600 text-white border-gray-600'
-                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-gray-400'
-              )}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
+      {/* Módulo */}
+      <div className="flex items-center gap-1 flex-wrap">
+        {MODULOS_FILTRO.map((m) => (
+          <button
+            key={m.key}
+            onClick={() => setModulo(m.key)}
+            className={cn(
+              'text-xs px-3 py-1.5 rounded-full border font-medium transition-colors',
+              modulo === m.key
+                ? 'bg-green-600 text-white border-green-600'
+                : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-green-400'
+            )}
+          >
+            {m.label}
+          </button>
+        ))}
       </div>
 
       {/* Tabla */}
       <div className="border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
         <div className="overflow-x-auto rounded-t-lg">
-          <div className="overflow-y-auto min-w-[800px]" style={{ height: 'calc(100vh - 300px)' }}>
+          <div className="overflow-y-auto min-w-[800px]" style={{ height: 'calc(100vh - 330px)' }}>
             <Table>
               <TableHeader className="sticky top-0 z-10">
                 <TableRow className="bg-green-600 hover:bg-green-600">
                   {[
-                    { label: 'Fecha',            cls: 'min-w-[140px]' },
+                    { label: 'Fecha',            cls: 'min-w-[160px]' },
                     { label: 'Módulo',            cls: 'min-w-[120px]' },
-                    { label: 'Acción',            cls: 'min-w-[100px]' },
+                    { label: 'Acción',            cls: 'min-w-[110px]' },
                     { label: 'Recurso afectado',  cls: 'min-w-[140px]' },
                     { label: 'Realizado por',     cls: 'min-w-[140px]' },
                     { label: 'Detalles',          cls: 'min-w-[260px]' },
@@ -194,40 +331,50 @@ export default function AuditoriaPage() {
                 ) : entries.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-12 text-gray-400 text-sm">
-                      {search || modulo || accion ? 'No hay resultados para los filtros aplicados.' : 'Sin registros de auditoría.'}
+                      {hayFiltros ? 'No hay resultados para los filtros aplicados.' : 'Sin registros de auditoría.'}
                     </TableCell>
                   </TableRow>
                 ) : (
                   entries.map((entry, idx) => (
-                    <TableRow
-                      key={entry.id}
-                      className={`transition-colors hover:bg-green-50 dark:hover:bg-green-900/15 ${idx % 2 === 0 ? 'bg-white dark:bg-gray-900' : 'bg-gray-50/60 dark:bg-gray-800/40'}`}
-                    >
-                      <TableCell className="py-2.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                        {formatDate(entry.createdAt, 'dd/MM/yyyy HH:mm')}
-                      </TableCell>
-                      <TableCell className="py-2.5">
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 font-medium">
-                          {entry.modulo}
-                        </span>
-                      </TableCell>
-                      <TableCell className="py-2.5">
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${ACCION_BADGE[entry.accion] ?? 'bg-gray-100 text-gray-600'}`}>
-                          {entry.accion}
-                        </span>
-                      </TableCell>
-                      <TableCell className="py-2.5 text-sm font-medium text-gray-800 dark:text-gray-100 max-w-[140px] truncate" title={entry.usuarioAfectado || ''}>
-                        {entry.usuarioAfectado || '—'}
-                      </TableCell>
-                      <TableCell className="py-2.5">
-                        <span className="text-sm font-semibold text-green-700 dark:text-green-400">
-                          {entry.realizadoPor}
-                        </span>
-                      </TableCell>
-                      <TableCell className="py-2.5 text-xs text-gray-500 dark:text-gray-400 max-w-[260px] truncate" title={entry.detalles ? JSON.stringify(entry.detalles) : ''}>
-                        {formatDetalles(entry)}
-                      </TableCell>
-                    </TableRow>
+                    <Fragment key={entry.id}>
+                      <TableRow
+                        onClick={() => setAbierta(abierta === entry.id ? null : entry.id)}
+                        className={`cursor-pointer transition-colors hover:bg-green-50 dark:hover:bg-green-900/15 ${idx % 2 === 0 ? 'bg-white dark:bg-gray-900' : 'bg-gray-50/60 dark:bg-gray-800/40'}`}
+                      >
+                        <TableCell className="py-2.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                          <ChevronDown className={cn('inline h-3.5 w-3.5 mr-1 transition-transform', abierta === entry.id && 'rotate-180')} />
+                          {formatDate(entry.createdAt, 'dd/MM/yyyy HH:mm:ss')}
+                        </TableCell>
+                        <TableCell className="py-2.5">
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 font-medium">
+                            {entry.modulo}
+                          </span>
+                        </TableCell>
+                        <TableCell className="py-2.5">
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${ACCIONES[entry.accion]?.badge ?? GRIS}`}>
+                            {ACCIONES[entry.accion]?.label ?? entry.accion}
+                          </span>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-sm font-medium text-gray-800 dark:text-gray-100 max-w-[140px] truncate" title={entry.usuarioAfectado || ''}>
+                          {entry.usuarioAfectado || '—'}
+                        </TableCell>
+                        <TableCell className="py-2.5">
+                          <span className="text-sm font-semibold text-green-700 dark:text-green-400">
+                            {entry.realizadoPor}
+                          </span>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-xs text-gray-500 dark:text-gray-400 max-w-[260px] truncate">
+                          {formatDetalles(entry)}
+                        </TableCell>
+                      </TableRow>
+                      {abierta === entry.id && (
+                        <TableRow className="bg-gray-50 dark:bg-gray-800/60 hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                          <TableCell colSpan={6} className="py-3 px-6">
+                            <DetalleCompleto entry={entry} />
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </Fragment>
                   ))
                 )}
               </TableBody>
