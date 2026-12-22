@@ -264,10 +264,15 @@ export default function SviUpdIncidencias({ open, incidencia, onClose, onSuccess
     setSeveridadProId(String(incidencia.severidad_proceso_id ?? ''));
     if (incidencia.latitud)  setLat(Number(incidencia.latitud));
     if (incidencia.longitud) setLng(Number(incidencia.longitud));
-    // fecha y hora desde doneAt o createdAt, convertidas a hora Lima (UTC-5)
-    const raw = incidencia.doneAt ?? incidencia.createdAt;
-    if (raw) {
-      const d = dayjs.utc(raw).tz('America/Lima');
+    // El SVI guarda doneAt con la hora de Lima escrita como UTC (09:33 Lima →
+    // "09:33Z"): se lee tal cual. Convertirlo a Lima la restaba 5 h otra vez.
+    // createdAt se muestra igual que en la lista de pendientes.
+    const d = incidencia.doneAt
+      ? dayjs.utc(incidencia.doneAt)
+      : incidencia.createdAt
+        ? dayjs.utc(incidencia.createdAt).tz('America/Lima').add(5, 'hour')
+        : null;
+    if (d) {
       setFechaOcurrencia(d.format('YYYY-MM-DD'));
       setHoraOcurrencia(d.format('HH:mm'));
     }

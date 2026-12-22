@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
-import { useSviAuthStore } from '@/store/sviAuthStore';
 import { useUiStore } from '@/store/uiStore';
 import { iniciales, nombreVisible, rolVisible } from '@/lib/usuario';
 import {
@@ -69,7 +68,6 @@ const itemInactivo = 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hov
 export default function Sidebar() {
   const pathname = usePathname();
   const { user, logout, modulosPermitidos } = useAuthStore();
-  const { isAuthenticated: sviAuth, logout: sviLogout } = useSviAuthStore();
   const { sidebarContraido: contraido, toggleSidebar, setSidebarContraido } = useUiStore();
   const [sviOpen, setSviOpen] = useState(() => pathname.startsWith('/svi'));
   const [alertasOpen, setAlertasOpen] = useState(() => pathname.startsWith('/alertas-sjl') || pathname.startsWith('/vecinos-app'));
@@ -191,11 +189,6 @@ export default function Sidebar() {
               {!contraido && (
                 <>
                   <span className="flex-1 text-left">SVI</span>
-                  {sviAuth && (
-                    <span className="text-[10px] bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400 px-1.5 py-0.5 rounded-full font-semibold mr-1">
-                      activo
-                    </span>
-                  )}
                   <ChevronDown className={cn('h-4 w-4 text-gray-400 dark:text-gray-500 transition-transform', sviOpen && 'rotate-180')} />
                 </>
               )}
@@ -222,16 +215,6 @@ export default function Sidebar() {
                     </Link>
                   );
                 })}
-
-                {sviAuth && (
-                  <button
-                    onClick={() => sviLogout()}
-                    className="w-full flex items-center gap-2 px-2 py-2 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Cerrar sesión SVI
-                  </button>
-                )}
               </div>
             )}
           </div>

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { UsuarioAuth } from '@/types';
+import { useSviAuthStore } from './sviAuthStore';
 
 interface AuthStore {
   user: UsuarioAuth | null;
@@ -44,6 +45,8 @@ export const useAuthStore = create<AuthStore>()(
           // Señal cross-app: SVI-FRONTEND detecta esta cookie y también cierra sesión
           document.cookie = 'cecom_logged_out=1; path=/; max-age=30; SameSite=Lax';
         }
+        // La sesión SVI cuelga de la de CECOM: se cierra con ella.
+        useSviAuthStore.getState().logout();
         set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, modulosPermitidos: [] });
       },
 

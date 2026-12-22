@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Download, RefreshCw, Search, ArrowRight } from 'lucide-react';
+import { Download, RefreshCw, Search, ArrowRight, Loader2 } from 'lucide-react';
 import SviMediaSwiper from '@/components/svi/SviMediaSwiper';
 import SviUpdIncidencias from '@/components/svi/SviUpdIncidencias';
 import toast from 'react-hot-toast';
@@ -33,6 +33,8 @@ function getSviIncidenciasSocket(): Socket {
     const { io } = require('socket.io-client') as typeof import('socket.io-client');
     _socket = io(SVI_SOCKET_URL, {
       transports: ['websocket'],
+      // Función: en cada reconexión lee el token vigente
+      auth: (cb) => cb({ token: localStorage.getItem('svi_token') }),
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionAttempts: 5,
@@ -89,7 +91,7 @@ function formatData(data: any[], subsectores: Subsector[], subtipos: Subtipo[]) 
 }
 
 export default function SviIncidenciasPage() {
-  const { token, userId } = useSviAuthStore();
+  const logoutSvi = useSviAuthStore((s) => s.logout);
   const [loading, setLoading]     = useState(false);
   const [lista, setLista]         = useState<Incidencia[]>([]);
   const [count, setCount]         = useState(0);
@@ -106,6 +108,7 @@ export default function SviIncidenciasPage() {
   const listaRef        = useRef<Incidencia[]>([]);
   const subsectoresRef  = useRef<Subsector[]>([]);
   const subtiposRef     = useRef<Subtipo[]>([]);
+  const selectedRef     = useRef<Incidencia | null>(null);
   const [reload, setReload] = useState(false);
 
   // ── Socket setup ────────────────────────────────────────────────────────────
@@ -115,37 +118,52 @@ export default function SviIncidenciasPage() {
 
     // Agregar listeners (se limpian al desmontar para no duplicarlos)
     const onSaludo         = (data: any)          => { socketIdRef.current = data.socketId; };
-    const onAgregar        = (pre: any)            => {
-      const [f] = formatData([pre], subsectoresRef.current, subtiposRef.current);
-      setCount((c) => c + 1);
-      listaRef.current = [...listaRef.current, f];
-      setLista([...listaRef.current]);
+    // La lista es la fuente de verdad: los eventos no duplican ni restan de más
+    const setListaSync = (nueva: Incidencia[]) => {
+      listaRef.current = nueva;
+      setLista(nueva);
+      setCount(nueva.length);
     };
-    const onEliminada      = ({ id }: { id: number }) => {
-      setCount((c) => c - 1);
-      listaRef.current = listaRef.current.filter((i) => i.id !== id);
-      setLista([...listaRef.current]);
-    };
-    const onSeleccionada   = ({ id }: { id: number }) => {
-      setCount((c) => c - 1);
-      listaRef.current = listaRef.current.filter((i) => i.id !== id);
-      setLista([...listaRef.current]);
-    };
-    const onCancelada      = (inc: any)            => {
+    const quitar = (id: Incidencia['id']) =>
+      setListaSync(listaRef.current.filter((i) => i.id !== id));
+    const agregar = (inc: any) => {
       const [f] = formatData([inc], subsectoresRef.current, subtiposRef.current);
-      setCount((c) => c + 1);
-      const sorted = [...listaRef.current, f].sort(
-        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      setListaSync(
+        [...listaRef.current.filter((i) => i.id !== f.id), f].sort(
+          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        ),
       );
-      listaRef.current = sorted;
-      setLista(sorted);
     };
+    const onAgregar        = (pre: any)            => agregar(pre);
+    const onEliminada      = ({ id }: { id: number }) => quitar(id);
+    const onSeleccionada   = ({ id }: { id: number }) => quitar(id);
+    const onCancelada      = (inc: any)            => {
+      // Si es la que tengo abierta (el servidor la liberó), no la muestro
+      if (inc?.id !== selectedRef.current?.id) agregar(inc);
+    };
+    // Tras un corte de red se vuelve a tomar la que estaba abierta; el servidor
+    // espera unos segundos antes de liberarla, así no se pierde lo escrito.
+    const onConnect        = () => {
+      const actual = selectedRef.current;
+      if (!actual) return;
+      socket.emit('select-preincidencia', { id: actual.id }, (res: any) => {
+        if (res?.status === 'ok') return;
+        toast.error(`Se perdió la pre-incidencia: ${res?.message ?? 'otro validador la tomó'}`);
+        selectedRef.current = null;
+        setSelected(null);
+        setModalOpen(false);
+        setUpdOpen(false);
+      });
+    };
+    const onNoAutorizado   = () => logoutSvi();
 
     socket.on('saludo',                  onSaludo);
     socket.on('agregar-preincidencia',   onAgregar);
     socket.on('preincidencia-eliminada', onEliminada);
     socket.on('preincidencia-seleccionada', onSeleccionada);
     socket.on('preincidencia-cancelada', onCancelada);
+    socket.on('connect',                 onConnect);
+    socket.on('no-autorizado',           onNoAutorizado);
 
     // Limpieza: solo quitar los listeners, NO desconectar (singleton)
     return () => {
@@ -154,19 +172,25 @@ export default function SviIncidenciasPage() {
       socket.off('preincidencia-eliminada', onEliminada);
       socket.off('preincidencia-seleccionada', onSeleccionada);
       socket.off('preincidencia-cancelada', onCancelada);
+      socket.off('connect',                 onConnect);
+      socket.off('no-autorizado',           onNoAutorizado);
     };
-  }, []);
+  }, [logoutSvi]);
+
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   // Cancelar incidencia al recargar/cerrar ventana
   useEffect(() => {
     const handler = () => {
       if (selected && socketRef.current) {
-        socketRef.current.emit('cancelar-preincidencia', { id: selected.id, user_id: userId });
+        socketRef.current.emit('cancelar-preincidencia', { id: selected.id, origen: 'cerro_pagina' });
       }
     };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
-  }, [selected, userId]);
+  }, [selected]);
 
   // ── Fetch data ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -176,8 +200,11 @@ export default function SviIncidenciasPage() {
   async function fetchAll(queryParams: string) {
     setLoading(true);
     try {
+      // page=0: todas las pendientes (sin esto el backend devuelve solo 10)
+      const params = new URLSearchParams(queryParams);
+      params.set('page', '0');
       const [incRes, jurRes, subRes] = await Promise.all([
-        apiSvi.get(`/incidencias/${queryParams}`),
+        apiSvi.get(`/incidencias?${params}`),
         apiSvi.get('/serenos/jurisdicciones'),
         apiSvi.get('/tipificaciones/subtipo_casos/'),
       ]);
@@ -193,10 +220,10 @@ export default function SviIncidenciasPage() {
       setSubsectores(subs);
 
       if (incRes.data) {
-        setCount(incRes.data.totalCount ?? 0);
         const formatted = formatData(incRes.data.data ?? [], subs, subtipos);
         listaRef.current = formatted;
         setLista(formatted);
+        setCount(formatted.length);
       }
     } catch {
       toast.error('Error al cargar incidencias SVI');
@@ -215,32 +242,60 @@ export default function SviIncidenciasPage() {
   });
 
   // ── Seleccionar incidencia (abre modal + emite socket) ──────────────────────
+  // Se abre solo cuando el servidor confirma que me la asignó a mí
+  const [tomando, setTomando] = useState<Incidencia['id'] | null>(null);
   function handleSelect(inc: Incidencia) {
-    socketRef.current?.emit('select-preincidencia', { id: inc.id, user_id: userId }, (res: any) => {
-      if (res?.status !== 'ok') {
-        toast.error('No se pudo seleccionar la incidencia');
-        setSelected(null);
+    if (tomando || selected) return;
+    if (!socketRef.current?.connected) {
+      toast.error('Sin conexión con el SVI. Espera a que se reconecte.');
+      return;
+    }
+    setTomando(inc.id);
+    socketRef.current.timeout(10000).emit('select-preincidencia', { id: inc.id }, (err: any, res: any) => {
+      setTomando(null);
+      if (err || res?.status !== 'ok') {
+        toast.error(res?.message ?? 'No se pudo seleccionar la pre-incidencia');
+        // Ya no está disponible: la quito de mi lista
+        if (res?.status === 'error') {
+          listaRef.current = listaRef.current.filter((i) => i.id !== inc.id);
+          setLista([...listaRef.current]);
+          setCount(listaRef.current.length);
+        }
         return;
       }
+      const [fresca] = formatData([res.data], subsectoresRef.current, subtiposRef.current);
+      selectedRef.current = fresca;
+      setSelected(fresca);
+      setModalOpen(true);
     });
-    setSelected(inc);
-    setModalOpen(true);
   }
 
-  function cerrarModal() {
+  function liberar(origen: string) {
     if (selected) {
-      socketRef.current?.emit('cancelar-preincidencia', { id: selected.id, user_id: userId });
+      socketRef.current?.emit('cancelar-preincidencia', { id: selected.id, origen });
     }
-    setModalOpen(false);
+    selectedRef.current = null;
     setSelected(null);
   }
 
-  function handleEliminar(id: number) {
-    if (!confirm('¿Seguro que quieres eliminar esta pre-incidencia?')) return;
-    if (modalOpen) cerrarModal();
-    socketRef.current?.emit('eliminar-preincidencia', { id, user_id: userId }, (res: any) => {
-      if (res?.status === 'ok') toast.success('Pre-incidencia eliminada');
-      else toast.error('Error al eliminar');
+  function cerrarModal() {
+    liberar('cerro_detalle');
+    setModalOpen(false);
+  }
+
+  function handleEliminar(id: Incidencia['id']) {
+    const motivo = prompt('Motivo del rechazo de la pre-incidencia:')?.trim();
+    if (!motivo) return;
+    socketRef.current?.emit('eliminar-preincidencia', { id, motivo }, (res: any) => {
+      if (res?.status === 'ok') {
+        toast.success('Pre-incidencia rechazada');
+        if (selectedRef.current?.id === id) {
+          selectedRef.current = null;
+          setSelected(null);
+          setModalOpen(false);
+          setUpdOpen(false);
+        }
+      } else toast.error(res?.message ?? 'Error al rechazar');
     });
   }
 
@@ -349,9 +404,12 @@ export default function SviIncidenciasPage() {
                     <Button
                       variant="ghost" size="icon"
                       className="h-7 w-7 text-slate-600 hover:bg-slate-50"
+                      disabled={tomando !== null}
                       onClick={(e) => { e.stopPropagation(); handleSelect(inc); }}
                     >
-                      <ArrowRight className="h-4 w-4" />
+                      {tomando === inc.id
+                        ? <Loader2 className="h-4 w-4 animate-spin" />
+                        : <ArrowRight className="h-4 w-4" />}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -399,7 +457,14 @@ export default function SviIncidenciasPage() {
                 </div>
               )}
 
-              <div className="flex justify-center pt-2 border-t">
+              <div className="flex justify-center gap-3 pt-2 border-t">
+                <Button
+                  variant="outline"
+                  className="border-red-200 text-red-600 hover:bg-red-50"
+                  onClick={() => handleEliminar(selected.id)}
+                >
+                  Rechazar
+                </Button>
                 <Button
                   className="bg-slate-600 hover:bg-slate-700"
                   onClick={() => setConfirmOpen(true)}
@@ -445,19 +510,17 @@ export default function SviIncidenciasPage() {
         incidencia={selected}
         onClose={() => {
           // cancelar — devolver al estado como pendiente
-          if (selected && socketRef.current) {
-            socketRef.current.emit('cancelar-preincidencia', { id: selected.id, user_id: userId });
-          }
+          liberar('cerro_formulario');
           setUpdOpen(false);
-          setSelected(null);
         }}
         onSuccess={(id) => {
           setUpdOpen(false);
+          selectedRef.current = null;
           setSelected(null);
           // el socket 'preincidencia-seleccionada' la retira de la lista automáticamente
           listaRef.current = listaRef.current.filter((i) => i.id !== id);
           setLista([...listaRef.current]);
-          setCount((c) => Math.max(0, c - 1));
+          setCount(listaRef.current.length);
         }}
       />
     </div>

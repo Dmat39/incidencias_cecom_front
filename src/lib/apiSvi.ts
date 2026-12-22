@@ -42,7 +42,12 @@ apiSvi.interceptors.request.use(
 apiSvi.interceptors.response.use(
   (r) => r,
   (error) => {
-    if (error?.response?.status === 401) clearSviToken();
+    if (error?.response?.status === 401) {
+      clearSviToken();
+      // Cierra la sesión SVI del store: el layout de /svi pide un token nuevo.
+      // Import dinámico porque el store importa este módulo.
+      import('@/store/sviAuthStore').then((m) => m.useSviAuthStore.getState().logout());
+    }
     return Promise.reject(error);
   },
 );
