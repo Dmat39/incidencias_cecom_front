@@ -6,8 +6,8 @@ import Providers from './providers';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'CECOM - Sistema de Incidencias',
-  description: 'Centro de Control Municipal - Sistema de Gestión de Incidencias',
+  title: 'CECOM - Gestión de Incidencias',
+  description: 'Centro de Control Municipal - Gestión de Incidencias',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -24,6 +24,7 @@ import {
   Copy, Check,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 const AlertaMapView = dynamic(
   () => import('@/components/alertas/AlertaMapView'),
@@ -511,7 +512,7 @@ function DetallePanel({ alerta, onClose }: DetallePanelProps) {
 
             {/* Botones de acción del estado */}
             <div className="border border-gray-200 dark:border-gray-700 rounded-xl p-3 space-y-2">
-              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Gestión de alerta</p>
+              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">Gestión de alerta</p>
               <div className="flex flex-wrap gap-2">
                 {puedeAtender && (
                   <button
@@ -773,17 +774,9 @@ export default function AlertasSjlPage() {
 
   return (
     <div className="space-y-5">
-      {/* Encabezado */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
-            <Smartphone className="h-5 w-5 text-red-600" />
-            Alertas SJL — Botón de Pánico
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Alertas generadas desde la App Vecino Seguro SJL
-          </p>
-        </div>
+      {/* Barra: estado + fecha */}
+      <BarraHerramientas
+        acciones={
         <div className="flex items-center gap-2 flex-wrap">
           <label className="text-xs text-gray-500 dark:text-gray-400 font-medium">Fecha</label>
           <input
@@ -802,8 +795,8 @@ export default function AlertasSjlPage() {
             </button>
           )}
         </div>
-      </div>
-
+        }
+      >
       {/* Filtros por estado */}
       <div className="flex flex-wrap gap-2">
         {FILTROS_ESTADO.map((f) => (
@@ -823,6 +816,7 @@ export default function AlertasSjlPage() {
           </button>
         ))}
       </div>
+      </BarraHerramientas>
 
       {/* Tabla */}
       <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm overflow-hidden">

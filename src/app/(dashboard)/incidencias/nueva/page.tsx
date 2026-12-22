@@ -59,7 +59,7 @@ type FormData = z.infer<typeof schema>;
 function SectionTitle({ title }: { title: string }) {
   return (
     <div className="px-5 py-2.5 bg-gray-100 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700">
-      <p className="text-xs font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wide">{title}</p>
+      <p className="text-xs font-bold text-gray-600 dark:text-gray-400">{title}</p>
     </div>
   );
 }
@@ -283,6 +283,7 @@ export default function NuevaIncidenciaPage() {
       direccion:                v.direccion,
       jurisdiccion:             nombreDe(jurisdicciones, v.jurisdiccionId),
       evidencias:               archivosEvidencia.length,
+      origenPanico:             vieneDePanico,
     };
   }
 
@@ -360,14 +361,11 @@ export default function NuevaIncidenciaPage() {
     <div className="max-w-3xl mx-auto pb-8">
 
       {/* Header */}
-      <div className="flex items-center gap-3 mb-6">
-        <Button type="button" variant="ghost" size="icon" onClick={() => router.back()}>
-          <ArrowLeft className="h-5 w-5" />
+      <div className="flex items-center gap-2 mb-4">
+        <Button type="button" variant="ghost" size="sm" onClick={() => router.back()} className="text-gray-600 dark:text-gray-300">
+          <ArrowLeft className="h-4 w-4 mr-1.5" /> Volver
         </Button>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Nueva Incidencia</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Complete los datos para registrar una nueva incidencia</p>
-        </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Complete los datos para registrar la incidencia.</p>
       </div>
 
       <ConfirmarIncidenciaDialog
@@ -521,7 +519,7 @@ export default function NuevaIncidenciaPage() {
 
         {/* Canal de Reporte */}
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <SectionTitle title="Canal de Reporte" />
+          <SectionTitle title="Canal de reporte" />
           <div className="p-5 grid grid-cols-2 gap-4">
             <Field label="Medio de Comunicación">
               <Controller name="medioId" control={control} render={({ field }) => (
@@ -566,7 +564,7 @@ export default function NuevaIncidenciaPage() {
 
         {/* Datos del Reportante */}
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <SectionTitle title="Datos del Reportante" />
+          <SectionTitle title="Datos del reportante" />
           <div className="p-5 grid grid-cols-2 gap-4">
             <Field label="Tipo de Reportante">
               <Controller name="tipoReportanteId" control={control} render={({ field }) => (
@@ -787,7 +785,7 @@ export default function NuevaIncidenciaPage() {
 
         {/* Ubicación */}
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <SectionTitle title="Ubicación del Incidente" />
+          <SectionTitle title="Ubicación del incidente" />
           <div className="p-5 space-y-4">
             <Field label="Dirección">
               <div className="relative">
@@ -909,7 +907,7 @@ export default function NuevaIncidenciaPage() {
 
         {/* Clasificación Final */}
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <SectionTitle title="Clasificación Final" />
+          <SectionTitle title="Clasificación final" />
           <div className="p-5 grid grid-cols-2 gap-4">
             <Field label={
               <span className="flex items-center gap-1.5">

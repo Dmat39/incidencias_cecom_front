@@ -278,7 +278,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                 /* MODO EDICIÓN */
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2">
-                    <p className="text-xs text-green-700 font-semibold uppercase tracking-wide mb-3">Clasificación</p>
+                    <p className="text-xs text-green-700 font-semibold mb-3">Clasificación</p>
                   </div>
                   <div className="space-y-1">
                     <Label>Unidad</Label>
@@ -345,7 +345,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                   </div>
 
                   <div className="md:col-span-2 border-t pt-3">
-                    <p className="text-xs text-green-700 font-semibold uppercase tracking-wide mb-3">Canal</p>
+                    <p className="text-xs text-green-700 font-semibold mb-3">Canal</p>
                   </div>
                   <div className="space-y-1">
                     <Label>Medio</Label>
@@ -378,7 +378,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                   </div>
 
                   <div className="md:col-span-2 border-t pt-3">
-                    <p className="text-xs text-green-700 font-semibold uppercase tracking-wide mb-3">Reportante</p>
+                    <p className="text-xs text-green-700 font-semibold mb-3">Reportante</p>
                   </div>
                   <div className="space-y-1">
                     <Label>Tipo de reportante</Label>
@@ -408,7 +408,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                   </div>
 
                   <div className="md:col-span-2 border-t pt-3">
-                    <p className="text-xs text-green-700 font-semibold uppercase tracking-wide mb-3">Ubicación</p>
+                    <p className="text-xs text-green-700 font-semibold mb-3">Ubicación</p>
                   </div>
                   <div className="space-y-1 md:col-span-2">
                     <Label>Dirección</Label>
@@ -460,7 +460,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                   </div>
 
                   <div className="md:col-span-2 border-t pt-3">
-                    <p className="text-xs text-green-700 font-semibold uppercase tracking-wide mb-3">Descripción</p>
+                    <p className="text-xs text-green-700 font-semibold mb-3">Descripción</p>
                   </div>
                   <div className="space-y-1 md:col-span-2">
                     <Textarea
@@ -470,7 +470,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                     />
                   </div>
                   <div className="md:col-span-2 border-t pt-3">
-                    <p className="text-xs text-green-700 font-semibold uppercase tracking-wide mb-3">Apoyo recibido</p>
+                    <p className="text-xs text-green-700 font-semibold mb-3">Apoyo recibido</p>
                   </div>
                   <div className="md:col-span-2">
                     <ApoyoIncidenciaFields
@@ -483,7 +483,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                 /* MODO LECTURA */
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
                   <div className="space-y-2">
-                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold uppercase tracking-wide mb-2">Clasificación</p>
+                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold mb-2">Clasificación</p>
                     <DataRow label="Unidad" value={inc.unidad?.descripcion} />
                     <DataRow label="Tipo de caso" value={inc.tipoCaso?.codigo ? `${inc.tipoCaso.codigo} - ${inc.tipoCaso.descripcion}` : inc.tipoCaso?.descripcion} />
                     <DataRow label="Subtipo" value={inc.subTipoCaso?.codigo ? `${inc.subTipoCaso.codigo} - ${inc.subTipoCaso.descripcion}${inc.subTipoCaso.urgencia ? ` (${inc.subTipoCaso.urgencia})` : ''}` : inc.subTipoCaso?.descripcion} />
@@ -491,7 +491,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                     <DataRow label="Jurisdicción" value={inc.jurisdiccion?.nombre || inc.jurisdiccion?.codigo} />
                   </div>
                   <div className="space-y-2">
-                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold uppercase tracking-wide mb-2">Canal</p>
+                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold mb-2">Canal</p>
                     <DataRow label="Medio" value={inc.medio?.descripcion} />
                     <DataRow label="Operador" value={inc.operador?.descripcion} />
                     <DataRow
@@ -502,25 +502,25 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                     />
                   </div>
                   <div className="space-y-2 mt-4">
-                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold uppercase tracking-wide mb-2">Reportante</p>
+                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold mb-2">Reportante</p>
                     <DataRow label="Tipo" value={inc.tipoReportante?.descripcion} />
                     <DataRow label="Nombre" value={inc.nombreReportante} />
                     <DataRow label="Teléfono" value={inc.telefonoReportante} />
                   </div>
                   <div className="space-y-2 mt-4">
-                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold uppercase tracking-wide mb-2">Ubicación</p>
+                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold mb-2">Ubicación</p>
                     <DataRow label="Dirección" value={inc.direccion} />
                     <DataRow label="Latitud" value={lat ? String(lat) : undefined} />
                     <DataRow label="Longitud" value={lng ? String(lng) : undefined} />
                   </div>
                   <div className="md:col-span-2 mt-2 space-y-2">
-                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold uppercase tracking-wide mb-2">Descripción</p>
+                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold mb-2">Descripción</p>
                     <p className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/50 rounded-md p-3 border border-gray-100 dark:border-gray-700/50">
                       {inc.descripcion || <span className="text-gray-400 italic">Sin descripción</span>}
                     </p>
                   </div>
                   <div className="md:col-span-2 mt-2 space-y-2">
-                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold uppercase tracking-wide mb-2">Apoyo recibido</p>
+                    <p className="text-xs text-green-700 dark:text-green-400 font-semibold mb-2">Apoyo recibido</p>
                     <DataRow label="Apoyo de convenio" value={siNoLabel(inc.apoyoConvenio)} />
                     <DataRow
                       label="Motorizados (Hermes)"

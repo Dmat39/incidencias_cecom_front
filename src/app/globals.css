@@ -71,3 +71,42 @@
     text-wrap: balance;
   }
 }
+
+/* Banner "Nuestros aliados": un destello de luz recorre los logos cada pocos segundos */
+@keyframes aliados-barrido {
+  /* lineal: 0% → 36% (3,24 s de 9 s) cruza de -20 % a 104 % del ancho; se desvanece en los extremos */
+  0%   { transform: translateX(-100%) skewX(-20deg); opacity: 0; }
+  5%   { opacity: 1; }
+  31%  { opacity: 1; }
+  36%  { transform: translateX(520%) skewX(-20deg); opacity: 0; }
+  100% { transform: translateX(520%) skewX(-20deg); opacity: 0; }
+}
+/* Encendido corto (≈0,77 s) para que se ilumine un logo a la vez. Pico en 3,7 % = 0,333 s. */
+/* Una sola animación para ambos temas: lo que cambia por tema va en variables,
+   así al pasar de oscuro a claro la animación no se reinicia ni se desfasa de la luz. */
+@keyframes aliados-logo {
+  0%, 8.5%, 100% { opacity: var(--aliado-base); filter: drop-shadow(0 0 0 transparent); transform: scale(1); }
+  3.7%            { opacity: 1; filter: var(--aliado-halo); transform: scale(1.04); }
+}
+.aliados-barrido {
+  animation: aliados-barrido 9s linear infinite;
+  background: linear-gradient(90deg, transparent, rgba(22, 163, 74, 0.10), rgba(255, 255, 255, 0.85), rgba(22, 163, 74, 0.10), transparent);
+}
+.dark .aliados-barrido {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+}
+.aliados-logo {
+  /* Logos siempre encendidos: al pasar la luz solo dan un pequeño salto */
+  --aliado-base: 1;
+  --aliado-halo: drop-shadow(0 0 0 transparent);
+  animation: aliados-logo 9s ease-in-out infinite;
+}
+
+.aliados-logo:hover {
+  animation-play-state: paused;
+  opacity: 1 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aliados-barrido { display: none; }
+  .aliados-logo { animation: none; }
+}

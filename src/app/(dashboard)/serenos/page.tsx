@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Sereno, CreateSerenoDto } from '@/types';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 const PAGE_SIZES = [10, 20, 50, 100];
 
@@ -76,21 +77,16 @@ export default function SerenosPage() {
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <div className="space-y-3">
+    <div className="h-full flex flex-col gap-3">
 
-      {/* ── Encabezado ── */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Serenos</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Gestión del personal de serenazgo</p>
-        </div>
-        <Button onClick={openCreate} className="bg-green-600 hover:bg-green-700">
-          <Plus className="h-4 w-4 mr-1.5" /> Nuevo sereno
-        </Button>
-      </div>
-
-      {/* ── Búsqueda ── */}
-      <div className="flex items-center gap-2">
+      {/* ── Barra: búsqueda + nuevo ── */}
+      <BarraHerramientas
+        acciones={
+          <Button onClick={openCreate} className="bg-green-600 hover:bg-green-700">
+            <Plus className="h-4 w-4 mr-1.5" /> Nuevo sereno
+          </Button>
+        }
+      >
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <Input
@@ -100,12 +96,12 @@ export default function SerenosPage() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-      </div>
+      </BarraHerramientas>
 
       {/* ── Tabla ── */}
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
-        <div className="overflow-x-auto rounded-t-lg">
-          <div className="overflow-y-auto min-w-[700px]" style={{ height: 'calc(100vh - 260px)' }}>
+      <div className="flex-1 min-h-0 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
+        <div className="flex-1 min-h-0 flex flex-col overflow-x-auto rounded-t-lg">
+          <div className="flex-1 min-h-0 overflow-y-auto min-w-[700px]">
             <Table>
               <TableHeader className="sticky top-0 z-10">
                 <TableRow className="bg-green-600 hover:bg-green-600">

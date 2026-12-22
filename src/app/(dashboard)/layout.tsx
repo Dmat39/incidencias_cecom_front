@@ -14,11 +14,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <AuthGuard>
       {/* Escucha alertas de pánico en cualquier página del dashboard */}
       <GlobalPanicoNotifier />
-      <div className="flex min-h-screen">
+      {/* La ventana no hace scroll: el menú y la cabecera quedan fijos y
+          solo el área de contenido (<main>) se desplaza. */}
+      <div className="flex h-screen overflow-hidden">
         <Sidebar />
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
           <Header />
-          <main className={`flex-1 overflow-hidden ${fullBleed ? '' : 'p-6 overflow-auto'}`}>
+          <main className={`flex-1 min-h-0 ${fullBleed ? 'overflow-hidden' : 'p-6 overflow-y-auto'}`}>
             {children}
           </main>
         </div>

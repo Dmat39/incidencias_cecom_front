@@ -6,9 +6,10 @@ import apiSvi from '@/lib/apiSvi';
 import { useSviAuthStore } from '@/store/sviAuthStore';
 import HistorialTabla from '@/components/svi/HistorialTabla';
 import { Button } from '@/components/ui/button';
-import { Download, History } from 'lucide-react';
+import { Download } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import dayjs from 'dayjs';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 const TURNO_MAP: Record<string, string> = {
   Mañana: 'MANANA', Tarde: 'TARDE', Noche: 'NOCHE',
@@ -110,12 +111,14 @@ export default function SviHistorialPage() {
 
   return (
     <div className="h-full flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <History className="h-5 w-5 text-slate-600 dark:text-slate-400" />
-        <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Historial de Incidencias — SVI</h1>
-      </div>
-
-      {/* Filtros */}
+      {/* Barra: turno, fecha y exportación */}
+      <BarraHerramientas
+        acciones={
+          <Button variant="outline" size="sm" onClick={exportToExcel} disabled={historial.length === 0}>
+            <Download className="h-4 w-4 mr-1" /> Descargar Excel
+          </Button>
+        }
+      >
       <div className="flex items-center gap-3 flex-wrap">
         <select
           value={turno}
@@ -131,11 +134,8 @@ export default function SviHistorialPage() {
           onChange={(e) => handleFechaChange(e.target.value)}
           className="border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-slate-400"
         />
-
-        <Button variant="outline" size="sm" onClick={exportToExcel} disabled={historial.length === 0}>
-          <Download className="h-4 w-4 mr-1" /> Descargar Excel
-        </Button>
       </div>
+      </BarraHerramientas>
 
       {/* Tabla */}
       <HistorialTabla tableData={historial} isLoading={loading} />

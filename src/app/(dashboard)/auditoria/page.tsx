@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 interface AuditoriaEntry {
   id: number;
@@ -59,7 +60,7 @@ const ACCIONES: Record<string, { label: string; badge: string }> = {
 const MODULOS_FILTRO = [
   { key: '',                label: 'Todos'           },
   { key: 'Sesión',          label: 'Sesión'          },
-  { key: 'Incidencias',     label: 'Incidencias'     },
+  { key: 'Incidencias',     label: 'Registro general' },
   { key: 'SVI',             label: 'SVI'             },
   { key: 'Botón de pánico', label: 'Botón de pánico' },
   { key: 'Usuarios',        label: 'Usuarios'        },
@@ -242,18 +243,10 @@ export default function AuditoriaPage() {
   const hayFiltros = !!(search || modulo || accion || desde || hasta);
 
   return (
-    <div className="space-y-3">
+    <div className="h-full flex flex-col gap-3">
 
-      {/* Encabezado */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Auditoría</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          Quién hizo qué y cuándo. Haz clic en un registro para ver qué cambió.
-        </p>
-      </div>
-
-      {/* Filtros */}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Barra: búsqueda, acción, fechas y módulo */}
+      <BarraHerramientas>
         {/* Búsqueda */}
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -278,10 +271,11 @@ export default function AuditoriaPage() {
           <Input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="h-9 w-36 text-sm" title="Desde" />
           <Input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="h-9 w-36 text-sm" title="Hasta" />
         </div>
-      </div>
+
+        <p className="ml-auto text-xs text-gray-500 dark:text-gray-400">Haz clic en un registro para ver qué cambió.</p>
 
       {/* Módulo */}
-      <div className="flex items-center gap-1 flex-wrap">
+      <div className="w-full flex items-center gap-1 flex-wrap">
         {MODULOS_FILTRO.map((m) => (
           <button
             key={m.key}
@@ -297,11 +291,12 @@ export default function AuditoriaPage() {
           </button>
         ))}
       </div>
+      </BarraHerramientas>
 
       {/* Tabla */}
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
-        <div className="overflow-x-auto rounded-t-lg">
-          <div className="overflow-y-auto min-w-[800px]" style={{ height: 'calc(100vh - 330px)' }}>
+      <div className="flex-1 min-h-0 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
+        <div className="flex-1 min-h-0 flex flex-col overflow-x-auto rounded-t-lg">
+          <div className="flex-1 min-h-0 overflow-y-auto min-w-[800px]">
             <Table>
               <TableHeader className="sticky top-0 z-10">
                 <TableRow className="bg-green-600 hover:bg-green-600">
@@ -331,7 +326,7 @@ export default function AuditoriaPage() {
                 ) : entries.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-12 text-gray-400 text-sm">
-                      {hayFiltros ? 'No hay resultados para los filtros aplicados.' : 'Sin registros de auditoría.'}
+                      {hayFiltros ? 'No hay resultados para los filtros aplicados.' : 'Sin registros en los logs.'}
                     </TableCell>
                   </TableRow>
                 ) : (

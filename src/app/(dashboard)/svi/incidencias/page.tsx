@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Download, RefreshCw, Search, MonitorPlay, ArrowRight } from 'lucide-react';
+import { Download, RefreshCw, Search, ArrowRight } from 'lucide-react';
 import SviMediaSwiper from '@/components/svi/SviMediaSwiper';
 import SviUpdIncidencias from '@/components/svi/SviUpdIncidencias';
 import toast from 'react-hot-toast';
@@ -18,6 +18,7 @@ import { format } from 'date-fns';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -273,17 +274,10 @@ export default function SviIncidenciasPage() {
 
   return (
     <div className="space-y-4 h-full flex flex-col">
-      <div className="flex items-center gap-2">
-        <MonitorPlay className="h-5 w-5 text-slate-600" />
-        <h1 className="text-xl font-semibold text-gray-800">
-          Pre-incidencias en vivo — SVI
-          <span className="ml-2 text-sm text-gray-400 font-normal">({count} total)</span>
-        </h1>
-      </div>
-
       {/* Barra de herramientas */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <BarraHerramientas className="justify-between">
         <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 mr-1">{count} pendientes</span>
           {/* Filtro jurisdicciones */}
           <select
             className="border rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
@@ -315,7 +309,7 @@ export default function SviIncidenciasPage() {
             />
           </div>
         </div>
-      </div>
+      </BarraHerramientas>
 
       {/* Tabla */}
       <div className="border rounded-lg overflow-auto flex-1">

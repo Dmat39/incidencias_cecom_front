@@ -250,7 +250,7 @@ export default function MapaPage() {
 
         {/* Leyenda */}
         <div className="border-t border-gray-200 dark:border-gray-700/60 px-4 py-3 flex-shrink-0">
-          <p className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2.5">Leyenda</p>
+          <p className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-2.5">Leyenda</p>
           <div className="space-y-2">
             {LAYERS.map((layer) => (
               <div key={layer.id} className="flex items-center gap-2">

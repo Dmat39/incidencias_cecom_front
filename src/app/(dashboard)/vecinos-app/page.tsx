@@ -15,6 +15,7 @@ import {
   X, Loader2, RotateCcw, History,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -125,7 +126,7 @@ function HistorialModal({ vecino, onClose, onDesbloquear, desbloqueando }: Histo
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
+            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">
               Historial de bloqueos
             </p>
             <HistorialBloqueos usuarioId={vecino.id} />
@@ -274,17 +275,6 @@ export default function VecinosAppPage() {
 
   return (
     <div className="space-y-5">
-      {/* Encabezado */}
-      <div>
-        <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
-          <Users className="h-5 w-5 text-green-600" />
-          Vecinos App — Registro
-        </h1>
-        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-          Vecinos registrados en la app Vecino Seguro SJL
-        </p>
-      </div>
-
       {/* Cards de resumen */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 text-center">
@@ -306,6 +296,7 @@ export default function VecinosAppPage() {
       </div>
 
       {/* Filtros */}
+      <BarraHerramientas>
       <div className="flex flex-wrap gap-2">
         {(['TODOS', 'ACTIVO', 'BLOQUEADO', 'SUSPENDIDO'] as FiltroEstado[]).map((f) => (
           <button
@@ -326,6 +317,8 @@ export default function VecinosAppPage() {
           </button>
         ))}
       </div>
+      <p className="ml-auto text-xs text-gray-500 dark:text-gray-400">Vecinos registrados en la app Vecino Seguro SJL</p>
+      </BarraHerramientas>
 
       {/* Tabla */}
       <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm overflow-hidden">

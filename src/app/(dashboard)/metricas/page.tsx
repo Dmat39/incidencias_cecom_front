@@ -12,9 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
-  Trophy, Users, TrendingUp, BarChart2, Sun, Sunset, Moon, Calendar,
+  Trophy, Users, TrendingUp, Sun, Sunset, Moon, Calendar,
 } from 'lucide-react';
 import api from '@/lib/api';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 /* ─── helpers timezone Lima ─────────────────────────────── */
 function todayLima() {
@@ -140,23 +141,14 @@ export default function MetricasPage() {
 
   return (
     <div className="space-y-6 pb-8">
-      {/* ── Encabezado ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-50 tracking-tight flex items-center gap-2">
-            <BarChart2 className="h-7 w-7 text-green-600" />
-            Métricas de Operadores
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-            CECOM · San Juan de Lurigancho
-            {data && (
-              <span className="ml-2 text-green-600 dark:text-green-400 font-medium">
-                · {data.totalPeriodo} incidencias en {data.diasRango} día{data.diasRango !== 1 ? 's' : ''}
-              </span>
-            )}
-          </p>
-        </div>
-
+      {/* ── Barra de filtros ── */}
+      <BarraHerramientas
+        acciones={data && (
+          <span className="text-xs font-medium text-green-700 dark:text-green-400">
+            {data.totalPeriodo} incidencias en {data.diasRango} día{data.diasRango !== 1 ? 's' : ''}
+          </span>
+        )}
+      >
         {/* Filtros de fecha */}
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex gap-1">
@@ -182,7 +174,7 @@ export default function MetricasPage() {
             </div>
           </div>
         </div>
-      </div>
+      </BarraHerramientas>
 
       {isLoading ? (
         <div className="flex items-center justify-center h-64">
@@ -243,7 +235,7 @@ export default function MetricasPage() {
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2 text-gray-800 dark:text-gray-100">
                 <Trophy className="h-5 w-5 text-amber-500" />
-                Top 3 Operadores
+                Top 3 operadores
               </CardTitle>
             </CardHeader>
             <CardContent>

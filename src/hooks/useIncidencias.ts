@@ -58,6 +58,9 @@ export function useIncidenciasStats(
       const { data } = await api.get<ApiResponse<any>>('/incidencias/stats', { params });
       return data.data;
     },
+    // Al cambiar filtros se siguen mostrando los datos anteriores hasta que
+    // llegan los nuevos: el panel transiciona en vez de mostrar esqueletos.
+    placeholderData: keepPreviousData,
   });
 }
 

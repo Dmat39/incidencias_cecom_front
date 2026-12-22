@@ -256,6 +256,7 @@ export interface FilterIncidenciaDto {
   unidadId?: number;
   jurisdiccionId?: number;
   severidadId?: number;
+  medioId?: number;
   tipoCasoId?: number;
   subTipoCasoId?: number;
   page?: number;

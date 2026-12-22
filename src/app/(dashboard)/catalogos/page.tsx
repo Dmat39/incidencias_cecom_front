@@ -48,9 +48,9 @@ function CatalogoTabContent({ cat }: { cat: CatalogDef }) {
 
 export default function CatalogosPage() {
   return (
-    <div>
-      <Tabs defaultValue="unidades" className="w-full">
-        <TabsList className="flex flex-wrap h-auto gap-1 bg-gray-100 dark:bg-gray-800 p-1 mb-4">
+    <div className="h-full flex flex-col">
+      <Tabs defaultValue="unidades" className="w-full flex-1 min-h-0 flex flex-col">
+        <TabsList className="flex flex-wrap h-auto gap-1 bg-gray-100 dark:bg-gray-800 p-1 mb-2 shrink-0">
           {catalogs.map((cat) => (
             <TabsTrigger key={cat.value} value={cat.value} className="text-xs text-gray-600 dark:text-gray-300 data-[state=active]:bg-green-600 data-[state=active]:text-white data-[state=inactive]:hover:bg-gray-200 dark:data-[state=inactive]:hover:bg-gray-700">
               {cat.label}
@@ -58,7 +58,7 @@ export default function CatalogosPage() {
           ))}
         </TabsList>
         {catalogs.map((cat) => (
-          <TabsContent key={cat.value} value={cat.value}>
+          <TabsContent key={cat.value} value={cat.value} className="flex-1 min-h-0 data-[state=active]:flex flex-col">
             <CatalogoTabContent cat={cat} />
           </TabsContent>
         ))}

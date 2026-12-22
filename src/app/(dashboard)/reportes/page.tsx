@@ -123,7 +123,7 @@ export default function ReportesPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <FileBarChart className="h-5 w-5 text-green-600" />
-            Reporte de Incidencias
+            Reporte de incidencias
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -229,7 +229,7 @@ export default function ReportesPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <MapPin className="h-5 w-5 text-blue-600" />
-              Reporte por Perímetro Dibujado
+              Reporte por perímetro dibujado
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">

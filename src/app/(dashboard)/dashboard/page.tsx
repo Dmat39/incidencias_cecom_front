@@ -1,12 +1,14 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useIncidenciasStats } from '@/hooks/useIncidencias';
 import { useSocket } from '@/hooks/useSocket';
 import EstadoBadge from '@/components/incidencias/EstadoBadge';
 import { Skeleton } from '@/components/ui/skeleton';
+import NumeroAnimado from '@/components/ui/numero-animado';
 import {
-  PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer,
+  PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer, Label,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   LineChart, Line, Area, AreaChart,
 } from 'recharts';
@@ -16,13 +18,14 @@ import { useTheme } from 'next-themes';
 import { formatDate } from '@/lib/date';
 import {
   AlertTriangle, Clock, CheckCircle, XCircle, TrendingUp,
-  Sun, Sunset, Moon, ShieldAlert, Activity, Smartphone, Filter, X,
+  Sun, Sunset, Moon, ShieldAlert, Activity, Smartphone, Filter, X, CalendarDays, RefreshCw,
 } from 'lucide-react';
 import { usePanicoStats } from '@/hooks/usePanicoAlertas';
 import { useTipoCasos, useSubTipoCasos } from '@/hooks/useCatalogos';
 import { MultiSelectFilter } from '@/components/ui/multi-select-filter';
 import { useAuthStore } from '@/store/authStore';
 import { useDashboardStore } from '@/store/dashboardStore';
+import { useIncidenciasStore } from '@/store/incidenciasStore';
 import Link from 'next/link';
 import type { Incidencia } from '@/types';
 
@@ -51,17 +54,21 @@ function getEstadoColor(name: string): string {
 }
 
 // ── Helpers UI ───────────────────────────────────────────────────────────────
-function KpiCard({ label, value, icon: Icon, color, bg, sub }: {
+function KpiCard({ label, value, icon: Icon, color, bg, sub, destacado }: {
   label: string; value: number | string; icon: any; color: string; bg: string; sub?: string;
+  /** Clases de borde/fondo para los indicadores que requieren acción (pendientes, en atención). */
+  destacado?: string;
 }) {
   return (
-    <div className={`rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-5 flex items-center gap-4 shadow-sm`}>
+    <div className={`rounded-xl border p-5 flex items-center gap-4 shadow-sm ${
+      destacado ?? 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900'
+    }`}>
       <div className={`p-3 rounded-xl ${bg} flex-shrink-0`}>
         <Icon className={`h-6 w-6 ${color}`} />
       </div>
       <div className="min-w-0">
-        <p className="text-2xl font-bold text-gray-800 dark:text-gray-100 leading-none">{value}</p>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{label}</p>
+        <p className={`font-bold leading-none ${destacado ? `text-3xl ${color}` : 'text-2xl text-gray-800 dark:text-gray-100'}`}><NumeroAnimado valor={value} /></p>
+        <p className={`text-sm mt-0.5 ${destacado ? 'font-semibold text-gray-700 dark:text-gray-200' : 'text-gray-500 dark:text-gray-400'}`}>{label}</p>
         {sub && <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{sub}</p>}
       </div>
     </div>
@@ -72,7 +79,7 @@ function SectionCard({ title, children, className = '' }: { title: string; child
   return (
     <div className={`rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm ${className}`}>
       <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
-        <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wide">{title}</h3>
+        <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">{title}</h3>
       </div>
       <div className="p-5">{children}</div>
     </div>
@@ -104,7 +111,7 @@ export default function DashboardPage() {
     tooltip: dark ? '#1f2937' : '#ffffff',
     tooltipBorder: dark ? '#374151' : '#e5e7eb',
     tooltipText: dark ? '#f3f4f6' : '#111827',
-    legend:  dark ? '#d1d5db' : '#374151',
+    legend:  dark ? '#f3f4f6' : '#111827',
   };
 
   const modulosPermitidos = useAuthStore((s) => s.modulosPermitidos);
@@ -134,7 +141,66 @@ export default function DashboardPage() {
     return grupos;
   })();
 
-  const { data: stats, isLoading } = useIncidenciasStats(fechaInicio, fechaFin, tipoCasoIds, subTipoCasoIds);
+  // ── Clic en los rankings: un clic filtra el panel, doble clic abre Incidencias ──
+  type Ranking = 'tipo' | 'subtipo';
+  const clicPendiente = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (clicPendiente.current) clearTimeout(clicPendiente.current); }, []);
+
+  function idDeBarra(ranking: Ranking, barra: { id?: number; name?: string }) {
+    if (barra?.id) return barra.id;
+    // Respaldo si el backend aún no envía el id: se busca por nombre
+    const lista = ranking === 'tipo' ? todosTipos : todosSubtipos;
+    return lista?.find((x) => x.descripcion === barra?.name)?.id;
+  }
+
+  function filtrarPanel(ranking: Ranking, id: number) {
+    if (ranking === 'tipo') {
+      const yaSolo = tipoCasoIds.length === 1 && tipoCasoIds[0] === id;
+      setTipoCasoIds(yaSolo ? [] : [id]);
+      setSubTipoCasoIds([]);
+    } else {
+      const yaSolo = subTipoCasoIds.length === 1 && subTipoCasoIds[0] === id;
+      setSubTipoCasoIds(yaSolo ? [] : [id]);
+    }
+  }
+
+  function abrirEnIncidencias(ranking: Ranking, id: number) {
+    const filtro = ranking === 'tipo' ? { tipoCasoId: id } : { subTipoCasoId: id };
+    const periodo = { fechaInicio, fechaFin };
+    const inc = useIncidenciasStore.getState();
+    inc.setPending({ ...filtro, ...periodo });
+    inc.setHasChanges(false);
+    inc.setSearchText('');
+    inc.setShowFilters(true);
+    inc.setFilters((prev) => ({ page: 1, limit: prev.limit ?? 20, ...filtro, ...periodo }));
+    router.push('/incidencias');
+  }
+
+  function onClicBarra(ranking: Ranking, datos: any) {
+    const id = idDeBarra(ranking, datos?.payload ?? datos);
+    if (!id) return;
+    if (clicPendiente.current) {
+      // Segundo clic a tiempo: es doble clic
+      clearTimeout(clicPendiente.current);
+      clicPendiente.current = null;
+      abrirEnIncidencias(ranking, id);
+      return;
+    }
+    clicPendiente.current = setTimeout(() => {
+      clicPendiente.current = null;
+      filtrarPanel(ranking, id);
+    }, 250);
+  }
+
+  const ayudaRanking = (
+    <p className="text-xs text-gray-400 dark:text-gray-500 -mt-2 mb-2">
+      Clic en una barra: filtrar el panel. Doble clic: verlas en el Registro general.
+    </p>
+  );
+
+  const { data: stats, isLoading, isFetching, isPlaceholderData, dataUpdatedAt } = useIncidenciasStats(fechaInicio, fechaFin, tipoCasoIds, subTipoCasoIds);
+  // Cambió un filtro y los datos nuevos aún no llegan
+  const actualizando = isPlaceholderData && isFetching;
   const { data: panicoStats, isLoading: panicoLoading } = usePanicoStats();
 
   useSocket({
@@ -147,6 +213,11 @@ export default function DashboardPage() {
   const tasaRespuesta = stats?.total > 0
     ? Math.round(((stats.atendidas ?? 0) / stats.total) * 100)
     : 0;
+
+  // El panel no muestra la severidad "Crítica" (se pidió quitarla de la tarjeta)
+  const bySeveridadPanel = (stats?.bySeveridad ?? []).filter(
+    (s: { name: string }) => !/cr[ií]tic/i.test(s.name),
+  );
 
   const byEstadoFiltered = (stats?.byEstado || []).filter(
     (e: { name: string }) => e.name.toLowerCase() !== 'sin estado',
@@ -165,24 +236,18 @@ export default function DashboardPage() {
   const quickBtnIdle   = 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-green-500 hover:text-green-600';
 
   const rangeLabel = fechaInicio === fechaFin ? fechaInicio : `${fechaInicio} → ${fechaFin}`;
+  const horaActualizacion = dataUpdatedAt
+    ? new Date(dataUpdatedAt).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })
+    : null;
 
   return (
     <div className="space-y-5">
 
-      {/* ── Encabezado ─────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
-            <Activity className="h-5 w-5 text-green-600" />
-            Centro de Monitoreo — San Juan de Lurigancho
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Sistema de Gestión de Incidencias · CECOM · {rangeLabel}
-          </p>
-        </div>
-
-        {/* Selector de fechas */}
+      {/* ── Barra de filtros ───────────────────────────────────────────── */}
+      <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+        {/* Fechas */}
         <div className="flex flex-wrap items-center gap-2">
+          <CalendarDays className="h-4 w-4 text-gray-400 shrink-0" />
           <div className="flex items-center gap-1.5">
             <label className="text-xs text-gray-500 dark:text-gray-400 font-medium">Desde</label>
             <input type="date" value={pendingInicio} max={pendingFin}
@@ -216,9 +281,12 @@ export default function DashboardPage() {
               <button key={label} onClick={fn} className={`${quickBtn} ${quickBtnIdle}`}>{label}</button>
             ))}
           </div>
+        </div>
 
-          {/* Filtros por tipo / subtipo */}
-          <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="hidden lg:block h-6 w-px bg-gray-200 dark:bg-gray-700" aria-hidden />
+
+        {/* Tipo y subtipo */}
+        <div className="flex items-center gap-1.5 flex-wrap">
             <Filter className="h-3.5 w-3.5 text-gray-400 shrink-0" />
             <MultiSelectFilter
               options={(todosTipos ?? []).map((t) => ({ id: t.id, label: t.codigo ? `${t.codigo} - ${t.descripcion ?? ''}` : (t.descripcion ?? '') }))}
@@ -237,7 +305,17 @@ export default function DashboardPage() {
               singularLabel="subtipo"
               pluralLabel="subtipos"
             />
-          </div>
+        </div>
+
+        {/* Periodo y última actualización */}
+        <div className="ml-auto flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+          <span className="font-medium text-gray-600 dark:text-gray-300">{rangeLabel}</span>
+          {horaActualizacion && (
+            <span className="flex items-center gap-1.5" title="Se actualiza sola al llegar una incidencia nueva">
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin text-green-600' : ''}`} />
+              Actualizado {horaActualizacion}
+            </span>
+          )}
         </div>
       </div>
 
@@ -266,6 +344,9 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* Mientras llegan los datos del nuevo filtro, el contenido se atenúa
+          un instante en lugar de reemplazarse por esqueletos */}
+      <div className={`space-y-5 transition-opacity duration-300 ${actualizando ? 'opacity-60' : 'opacity-100'}`}>
       {/* ── KPIs principales ───────────────────────────────────────────── */}
       {isLoading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -273,11 +354,13 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          <KpiCard label="Total Incidencias"  value={stats?.total ?? 0}      icon={AlertTriangle} color="text-blue-600 dark:text-blue-400"   bg="bg-blue-50 dark:bg-blue-900/20" />
-          <KpiCard label="Pendientes"          value={stats?.pendientes ?? 0} icon={Clock}         color="text-red-600 dark:text-red-400"     bg="bg-red-50 dark:bg-red-900/20" />
-          <KpiCard label="En Atención"         value={stats?.enAtencion ?? 0} icon={XCircle}       color="text-yellow-600 dark:text-yellow-400" bg="bg-yellow-50 dark:bg-yellow-900/20" />
+          <KpiCard label="Pendientes"          value={stats?.pendientes ?? 0} icon={Clock}         color="text-red-600 dark:text-red-400"     bg="bg-red-100 dark:bg-red-900/40"
+            destacado="border-red-300 dark:border-red-800 border-l-4 border-l-red-500 bg-red-50/60 dark:bg-red-950/30" sub="Requieren atención" />
+          <KpiCard label="En atención"         value={stats?.enAtencion ?? 0} icon={XCircle}       color="text-amber-600 dark:text-amber-400" bg="bg-amber-100 dark:bg-amber-900/40"
+            destacado="border-amber-300 dark:border-amber-800 border-l-4 border-l-amber-500 bg-amber-50/60 dark:bg-amber-950/30" sub="En curso" />
+          <KpiCard label="Total incidencias"  value={stats?.total ?? 0}      icon={AlertTriangle} color="text-blue-600 dark:text-blue-400"   bg="bg-blue-50 dark:bg-blue-900/20" />
           <KpiCard label="Atendidas"           value={stats?.atendidas ?? 0}  icon={CheckCircle}   color="text-green-600 dark:text-green-400"  bg="bg-green-50 dark:bg-green-900/20" />
-          <KpiCard label="Tasa de Respuesta"   value={`${tasaRespuesta}%`}   icon={TrendingUp}    color="text-purple-600 dark:text-purple-400" bg="bg-purple-50 dark:bg-purple-900/20" sub="incidencias atendidas" />
+          <KpiCard label="Tasa de respuesta"   value={`${tasaRespuesta}%`}   icon={TrendingUp}    color="text-purple-600 dark:text-purple-400" bg="bg-purple-50 dark:bg-purple-900/20" sub="Incidencias atendidas" />
         </div>
       )}
 
@@ -285,13 +368,13 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
 
         {/* Severidad */}
-        <SectionCard title="Incidencias por Severidad">
+        <SectionCard title="Incidencias por severidad">
           {isLoading ? <Skeleton className="h-32" /> : (
             <div className="space-y-4">
-              {(stats?.bySeveridad ?? []).length === 0 && (
+              {bySeveridadPanel.length === 0 && (
                 <p className="text-center text-gray-400 text-sm py-4">Sin datos</p>
               )}
-              {(stats?.bySeveridad ?? []).map((s: { name: string; value: number }) => {
+              {bySeveridadPanel.map((s: { name: string; value: number }) => {
                 const pct = stats?.total > 0 ? Math.round((s.value / stats.total) * 100) : 0;
                 const color = getSevColor(s.name);
                 return (
@@ -302,7 +385,7 @@ export default function DashboardPage() {
                         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{s.name}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-lg font-bold text-gray-800 dark:text-gray-100">{s.value}</span>
+                        <span className="text-lg font-bold text-gray-800 dark:text-gray-100"><NumeroAnimado valor={s.value} /></span>
                         <span className="text-xs text-gray-400">{pct}%</span>
                       </div>
                     </div>
@@ -317,7 +400,7 @@ export default function DashboardPage() {
         </SectionCard>
 
         {/* Por Turno */}
-        <SectionCard title="Incidencias por Turno">
+        <SectionCard title="Incidencias por turno">
           {isLoading ? <Skeleton className="h-32" /> : (
             <div className="space-y-4">
               {porTurno.map(({ name, value, color, icon: Icon }) => {
@@ -330,7 +413,7 @@ export default function DashboardPage() {
                         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{name}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-lg font-bold text-gray-800 dark:text-gray-100">{value}</span>
+                        <span className="text-lg font-bold text-gray-800 dark:text-gray-100"><NumeroAnimado valor={value} /></span>
                         <span className="text-xs text-gray-400">{pct}%</span>
                       </div>
                     </div>
@@ -345,14 +428,35 @@ export default function DashboardPage() {
         </SectionCard>
 
         {/* Distribución por estado */}
-        <SectionCard title="Distribución por Estado">
+        <SectionCard title="Distribución por estado">
           {isLoading ? <Skeleton className="h-48" /> : (
-            <ResponsiveContainer width="100%" height={190}>
+            <ResponsiveContainer width="100%" height={210}>
               <PieChart>
-                <Pie data={byEstadoFiltered} cx="50%" cy="50%" innerRadius={48} outerRadius={75} paddingAngle={3} dataKey="value">
+                <Pie data={byEstadoFiltered} cx="50%" cy="50%" innerRadius={52} outerRadius={78} paddingAngle={3} dataKey="value"
+                  animationDuration={450} animationEasing="ease-out">
                   {byEstadoFiltered.map((e: { name: string }, i: number) => (
                     <Cell key={i} fill={getEstadoColor(e.name)} />
                   ))}
+                  {/* Porcentaje atendido en el centro del anillo */}
+                  <Label
+                    position="center"
+                    content={({ viewBox }) => {
+                      const { cx, cy } = (viewBox ?? {}) as { cx?: number; cy?: number };
+                      if (cx == null || cy == null) return null;
+                      return (
+                        <g>
+                          <text x={cx} y={cy - 4} textAnchor="middle" dominantBaseline="central"
+                            style={{ fontSize: 22, fontWeight: 700, fill: chartColors.tooltipText }}>
+                            <NumeroAnimado valor={`${tasaRespuesta}%`} />
+                          </text>
+                          <text x={cx} y={cy + 16} textAnchor="middle" dominantBaseline="central"
+                            style={{ fontSize: 10, fill: chartColors.tick }}>
+                            atendidas
+                          </text>
+                        </g>
+                      );
+                    }}
+                  />
                 </Pie>
                 <Tooltip
                   formatter={(v: number) => [v, 'Incidencias']}
@@ -360,7 +464,7 @@ export default function DashboardPage() {
                   labelStyle={{ color: chartColors.tooltipText }}
                   itemStyle={{ color: chartColors.tooltipText }}
                 />
-                <Legend iconSize={10} wrapperStyle={{ fontSize: 11, color: chartColors.legend }} />
+                <Legend iconSize={10} verticalAlign="bottom" formatter={(v) => <span style={{ color: chartColors.legend }}>{v}</span>} wrapperStyle={{ fontSize: 12, fontWeight: 500 }} />
               </PieChart>
             </ResponsiveContainer>
           )}
@@ -369,7 +473,7 @@ export default function DashboardPage() {
 
       {/* ── Tendencia diaria ────────────────────────────────────────────── */}
       {(stats?.tendencia ?? []).length > 1 && (
-        <SectionCard title="Tendencia Diaria de Incidencias">
+        <SectionCard title="Tendencia diaria de incidencias">
           {isLoading ? <Skeleton className="h-48" /> : (
             <ResponsiveContainer width="100%" height={180}>
               <AreaChart data={stats.tendencia} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
@@ -389,7 +493,8 @@ export default function DashboardPage() {
                   labelStyle={{ color: chartColors.tooltipText }}
                   itemStyle={{ color: chartColors.tooltipText }}
                 />
-                <Area type="monotone" dataKey="total" stroke="#16a34a" strokeWidth={2} fill="url(#gradGreen)" dot={{ r: 3, fill: '#16a34a' }} />
+                <Area type="monotone" dataKey="total" stroke="#16a34a" strokeWidth={2} fill="url(#gradGreen)" dot={{ r: 3, fill: '#16a34a' }}
+                  animationDuration={450} animationEasing="ease-out" />
               </AreaChart>
             </ResponsiveContainer>
           )}
@@ -400,10 +505,12 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
 
         {/* Top tipos de caso */}
-        <SectionCard title="Top Tipos de Incidencia">
+        <SectionCard title="Top tipos de incidencia">
           {isLoading ? <Skeleton className="h-56" /> : (stats?.byTipoCaso ?? []).length === 0 ? (
             <p className="text-center text-gray-400 dark:text-gray-500 text-sm py-8">Sin datos</p>
           ) : (
+            <>
+            {ayudaRanking}
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={stats.byTipoCaso} layout="vertical" margin={{ top: 0, right: 20, left: 10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={chartColors.grid} />
@@ -415,17 +522,27 @@ export default function DashboardPage() {
                   labelStyle={{ color: chartColors.tooltipText }}
                   itemStyle={{ color: chartColors.tooltipText }}
                 />
-                <Bar dataKey="value" fill="#16a34a" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#16a34a" radius={[0, 4, 4, 0]} cursor="pointer" onClick={(d) => onClicBarra('tipo', d)}
+                  animationDuration={450} animationEasing="ease-out">
+                  {stats.byTipoCaso.map((b: { id?: number; name: string }) => {
+                    const id = idDeBarra('tipo', b);
+                    const apagada = tipoCasoIds.length > 0 && !(id && tipoCasoIds.includes(id));
+                    return <Cell key={b.name} fill="#16a34a" fillOpacity={apagada ? 0.25 : 1} style={{ transition: 'fill-opacity 200ms' }} />;
+                  })}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
+            </>
           )}
         </SectionCard>
 
         {/* Top subtipos */}
-        <SectionCard title="Top Subtipos de Incidencia">
+        <SectionCard title="Top subtipos de incidencia">
           {isLoading ? <Skeleton className="h-56" /> : (stats?.bySubTipoCaso ?? []).length === 0 ? (
             <p className="text-center text-gray-400 dark:text-gray-500 text-sm py-8">Sin datos</p>
           ) : (
+            <>
+            {ayudaRanking}
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={stats.bySubTipoCaso} layout="vertical" margin={{ top: 0, right: 20, left: 10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={chartColors.grid} />
@@ -437,15 +554,23 @@ export default function DashboardPage() {
                   labelStyle={{ color: chartColors.tooltipText }}
                   itemStyle={{ color: chartColors.tooltipText }}
                 />
-                <Bar dataKey="value" fill="#2563eb" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#2563eb" radius={[0, 4, 4, 0]} cursor="pointer" onClick={(d) => onClicBarra('subtipo', d)}
+                  animationDuration={450} animationEasing="ease-out">
+                  {stats.bySubTipoCaso.map((b: { id?: number; name: string }) => {
+                    const id = idDeBarra('subtipo', b);
+                    const apagada = subTipoCasoIds.length > 0 && !(id && subTipoCasoIds.includes(id));
+                    return <Cell key={b.name} fill="#2563eb" fillOpacity={apagada ? 0.25 : 1} style={{ transition: 'fill-opacity 200ms' }} />;
+                  })}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
+            </>
           )}
         </SectionCard>
       </div>
 
       {/* ── Últimas incidencias ─────────────────────────────────────────── */}
-      <SectionCard title="Últimas Incidencias Registradas">
+      <SectionCard title="Últimas incidencias registradas">
         <div className="flex items-center justify-between mb-3 -mt-1">
           <span className="text-xs text-gray-400">Mostrando las 8 más recientes</span>
           <button onClick={() => router.push('/incidencias')}
@@ -493,9 +618,10 @@ export default function DashboardPage() {
           </div>
         )}
       </SectionCard>
+      </div>
 
       {/* ── Botón de Pánico App — visible solo para roles en ROLES_PANICO ── */}
-      {puedeVerPanico && <SectionCard title=" Botón de Pánico — App Vecino Seguro SJL">
+      {puedeVerPanico && <SectionCard title="Botón de pánico — App Vecino Seguro SJL">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
           <div className="bg-red-50 dark:bg-red-900/20 rounded-xl p-4 flex items-center gap-3">
             <div className="p-2.5 bg-red-100 dark:bg-red-900/40 rounded-xl">
@@ -537,7 +663,7 @@ export default function DashboardPage() {
         {/* Barras por jurisdicción */}
         {panicoLoading ? <Skeleton className="h-36" /> : (panicoStats?.porJurisdiccion ?? []).length > 0 ? (
           <div className="space-y-2">
-            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Alertas por Jurisdicción (últimos 7 días)</p>
+            <p className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-3">Alertas por jurisdicción (últimos 7 días)</p>
             {panicoStats!.porJurisdiccion.map((j) => {
               const max = panicoStats!.porJurisdiccion[0].count;
               const pct = max > 0 ? Math.round((j.count / max) * 100) : 0;

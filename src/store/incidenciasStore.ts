@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { FilterIncidenciaDto } from '@/types';
 
-type DropdownFilters = Pick<FilterIncidenciaDto, 'situacionId' | 'unidadId' | 'jurisdiccionId' | 'severidadId' | 'tipoCasoId' | 'subTipoCasoId' | 'fechaInicio' | 'fechaFin'>;
+type DropdownFilters = Pick<FilterIncidenciaDto, 'situacionId' | 'unidadId' | 'jurisdiccionId' | 'severidadId' | 'medioId' | 'tipoCasoId' | 'subTipoCasoId' | 'fechaInicio' | 'fechaFin'>;
 
 interface IncidenciasStore {
   filters: FilterIncidenciaDto;

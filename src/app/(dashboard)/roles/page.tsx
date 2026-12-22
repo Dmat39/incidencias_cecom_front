@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Plus, Pencil, Trash2, ShieldCheck, Users, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 // ── tipos ──────────────────────────────────────────────────────────────────────
 
@@ -47,8 +48,8 @@ function usePermisos() {
 // ── etiquetas legibles ────────────────────────────────────────────────────────
 
 const MODULO_LABEL: Record<string, string> = {
-  dashboard:   'Dashboard',
-  incidencias: 'Incidencias',
+  dashboard:   'Panel general',
+  incidencias: 'Registro general',
   alertas:     'Alertas SJL',
   mapa:        'Mapa en Vivo',
   serenos:     'Serenos',
@@ -56,7 +57,7 @@ const MODULO_LABEL: Record<string, string> = {
   catalogos:   'Catálogos',
   reportes:    'Reportes',
   metricas:    'Métricas',
-  auditoria:   'Auditoría',
+  auditoria:   'Logs',
   svi:         'SVI',
 };
 
@@ -145,16 +146,16 @@ export default function RolesPage() {
 
   return (
     <div className="space-y-4">
-      {/* Encabezado */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Roles y Módulos</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Gestiona los roles y qué módulos puede acceder cada uno</p>
-        </div>
-        <Button onClick={openCreate} className="bg-green-600 hover:bg-green-700">
-          <Plus className="h-4 w-4 mr-1.5" /> Nuevo rol
-        </Button>
-      </div>
+      {/* Barra: nuevo rol */}
+      <BarraHerramientas
+        acciones={
+          <Button onClick={openCreate} className="bg-green-600 hover:bg-green-700">
+            <Plus className="h-4 w-4 mr-1.5" /> Nuevo rol
+          </Button>
+        }
+      >
+        <p className="text-sm text-gray-500 dark:text-gray-400">Define qué módulos puede usar cada rol.</p>
+      </BarraHerramientas>
 
       {/* Grid de roles */}
       {isLoading ? (

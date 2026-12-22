@@ -15,19 +15,20 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Usuario, CreateUsuarioDto, Sereno, Jurisdiccion } from '@/types';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 const PAGE_SIZES = [10, 20, 50, 100];
 
 const MODULOS: { key: string; label: string }[] = [
-  { key: 'dashboard',   label: 'Dashboard'   },
-  { key: 'incidencias', label: 'Incidencias' },
+  { key: 'dashboard',   label: 'Panel general' },
+  { key: 'incidencias', label: 'Registro general' },
   { key: 'mapa',        label: 'Mapa'        },
   { key: 'serenos',     label: 'Serenos'     },
   { key: 'usuarios',    label: 'Usuarios'    },
   { key: 'catalogos',   label: 'Catálogos'   },
   { key: 'reportes',    label: 'Reportes'    },
   { key: 'metricas',    label: 'Métricas'    },
-  { key: 'auditoria',   label: 'Auditoría'   },
+  { key: 'auditoria',   label: 'Logs'        },
   { key: 'alertas',     label: 'Alertas SJL' },
   { key: 'svi',         label: 'SVI'         },
 ];
@@ -322,15 +323,12 @@ export default function UsuariosPage() {
 
   // ── render ──────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-3">
+    <div className="h-full flex flex-col gap-3">
 
-      {/* Encabezado */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Usuarios</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Gestión de usuarios del sistema</p>
-        </div>
-        <div className="flex items-center gap-2">
+      {/* Barra: búsqueda + acciones */}
+      <BarraHerramientas
+        acciones={
+        <>
           <Button
             variant="outline"
             onClick={openRolesModal}
@@ -342,11 +340,9 @@ export default function UsuariosPage() {
           <Button onClick={openCreate} className="bg-green-600 hover:bg-green-700">
             <Plus className="h-4 w-4 mr-1.5" /> Nuevo usuario
           </Button>
-        </div>
-      </div>
-
-      {/* Búsqueda */}
-      <div className="flex items-center gap-2">
+        </>
+        }
+      >
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <Input
@@ -356,12 +352,12 @@ export default function UsuariosPage() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-      </div>
+      </BarraHerramientas>
 
       {/* Tabla */}
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
-        <div className="overflow-x-auto rounded-t-lg">
-          <div className="overflow-y-auto min-w-[700px]" style={{ height: 'calc(100vh - 260px)' }}>
+      <div className="flex-1 min-h-0 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
+        <div className="flex-1 min-h-0 flex flex-col overflow-x-auto rounded-t-lg">
+          <div className="flex-1 min-h-0 overflow-y-auto min-w-[700px]">
             <Table>
               <TableHeader className="sticky top-0 z-10">
                 <TableRow className="bg-green-600 hover:bg-green-600">
@@ -692,7 +688,7 @@ export default function UsuariosPage() {
             <div className="flex gap-4 flex-1 overflow-hidden py-2">
               {/* Lista de roles */}
               <div className="w-36 shrink-0 space-y-1">
-                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Rol</p>
+                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">Rol</p>
                 {roles.map((rol: any) => (
                   <button
                     key={rol.id}
@@ -716,7 +712,7 @@ export default function UsuariosPage() {
               <div className="flex-1 overflow-y-auto">
                 {selectedRol ? (
                   <div className="space-y-3">
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
                       Módulos para <span className="text-purple-600 dark:text-purple-400">{selectedRol.nombre}</span>
                     </p>
                     <div className="flex flex-wrap gap-2">
