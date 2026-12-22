@@ -6,6 +6,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Smartphone, X } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
+import type { CategoriaReporte } from '@/hooks/useReportesApp';
+import { CATEGORIAS } from '@/components/alertas/categoriasReporte';
 
 const ORIGINAL_TITLE = 'CECOM — Incidencias';
 const ALERT_TITLE    = '🚨 ALERTA DE PÁNICO';
@@ -81,6 +83,31 @@ export default function GlobalPanicoNotifier() {
   }
 
   useSocket({
+    'reporte-app-nuevo': ({ reporteId, categoria }: { reporteId: number; categoria: CategoriaReporte }) => {
+      qc.invalidateQueries({ queryKey: ['panico', 'reportes'] });
+      // Solo las emergencias suenan, para que el sonido siga significando "urgente"
+      if (categoria === 'emergencia') playAlertSound();
+
+      const info = CATEGORIAS[categoria] ?? CATEGORIAS.otros;
+      const Icono = info.icono;
+      toast.custom(
+        (t) => (
+          <button
+            className={`flex items-center gap-3 text-left bg-white dark:bg-gray-800 border rounded-xl shadow-xl px-4 py-3 w-80 ${info.color.borde}`}
+            onClick={() => { toast.dismiss(t.id); router.push('/alertas-sjl?vista=reportes'); }}
+          >
+            <span className={`flex items-center justify-center w-9 h-9 rounded-full ${info.color.fondo}`}>
+              <Icono className={`h-4 w-4 ${info.color.texto}`} />
+            </span>
+            <span>
+              <span className="block text-sm font-bold text-gray-900 dark:text-gray-100">Nuevo reporte: {info.label}</span>
+              <span className={`block text-xs mt-0.5 ${info.color.texto}`}>Ver reportes de vecinos</span>
+            </span>
+          </button>
+        ),
+        { duration: 10000, id: `reporte-app-${reporteId}` },
+      );
+    },
     'alerta-panico-nueva': (_payload: { alertaId: number }) => {
       qc.invalidateQueries({ queryKey: ['panico', 'alertas'] });
       qc.invalidateQueries({ queryKey: ['panico', 'stats'] });
