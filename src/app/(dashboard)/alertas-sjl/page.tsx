@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
   usePanicoAlertas,
@@ -16,7 +16,7 @@ import { useSocket } from '@/hooks/useSocket';
 import { useAuthStore } from '@/store/authStore';
 import { getSocket } from '@/lib/socket';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Smartphone, MapPin, User, Calendar,
   ChevronLeft, ChevronRight, X, ExternalLink, AlertTriangle,
@@ -25,8 +25,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import BarraHerramientas from '@/components/layout/BarraHerramientas';
-// DEMO-TIPOS
-import { DemoPanelTiposAlerta, TipoAlertaDemoBadge, tipoDemoDeAlerta, subtipoDemoDeAlerta, type FiltroTipoDemo } from '@/components/alertas/DemoTiposAlerta';
+import ReportesVecinos from '@/components/alertas/ReportesVecinos';
 
 const AlertaMapView = dynamic(
   () => import('@/components/alertas/AlertaMapView'),
@@ -671,7 +670,7 @@ const FILTROS_ESTADO: { value: FiltroEstadoAlerta; label: string }[] = [
   { value: 'FALSA',      label: 'Falsa alarma' },
 ];
 
-export default function AlertasSjlPage() {
+function AlertasSos() {
   const qc          = useQueryClient();
   const user        = useAuthStore((s) => s.user);
   const [page, setPage]         = useState(1);
@@ -680,12 +679,7 @@ export default function AlertasSjlPage() {
   const [seleccionada, setSeleccionada] = useState<PanicoAlerta | null>(null);
 
   const { data, isLoading }   = usePanicoAlertas(page, fecha || undefined, estado);
-  // DEMO-TIPOS: filtro por tipo simulado (sobre las alertas de la página actual)
-  const [tipoDemo, setTipoDemo] = useState<FiltroTipoDemo>('todos');
-  const [subtipoDemo, setSubtipoDemo] = useState<string | null>(null);
-  const alertasVisibles = (data?.data ?? []).filter((a) =>
-    (tipoDemo === 'todos' || tipoDemoDeAlerta(a.id) === tipoDemo) &&
-    (!subtipoDemo || subtipoDemoDeAlerta(a.id).id === subtipoDemo));
+  const alertas = data?.data ?? [];
   // Carga vecinos para mostrar candado en usuarios bloqueados/suspendidos
   const { data: vecinos = [] } = useVecinosApp();
 
@@ -826,10 +820,6 @@ export default function AlertasSjlPage() {
       </div>
       </BarraHerramientas>
 
-      {/* DEMO-TIPOS */}
-      <DemoPanelTiposAlerta ids={(data?.data ?? []).map((a) => a.id)} filtro={tipoDemo} onFiltro={setTipoDemo}
-        subtipo={subtipoDemo} onSubtipo={setSubtipoDemo} />
-
       {/* Tabla */}
       <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -838,7 +828,6 @@ export default function AlertasSjlPage() {
               <tr className="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">N°</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Fecha / Hora</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Reporte</th>{/* DEMO-TIPOS */}
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Vecino</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Teléfono</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Jurisdicción</th>
@@ -850,21 +839,21 @@ export default function AlertasSjlPage() {
               {isLoading
                 ? [...Array(8)].map((_, i) => (
                     <tr key={i}>
-                      {[...Array(8)].map((_, j) => (
+                      {[...Array(7)].map((_, j) => (
                         <td key={j} className="px-4 py-3"><Skeleton className="h-4 w-full" /></td>
                       ))}
                     </tr>
                   ))
-                : alertasVisibles.length === 0
+                : alertas.length === 0
                 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-gray-400 dark:text-gray-600">
+                    <td colSpan={7} className="px-4 py-12 text-center text-gray-400 dark:text-gray-600">
                       <Smartphone className="h-8 w-8 mx-auto mb-2 opacity-30" />
                       <p className="text-sm">No hay alertas{fecha ? ' para esta fecha' : ''}{estado !== 'TODOS' ? ` con estado "${FILTROS_ESTADO.find(f => f.value === estado)?.label}"` : ''}</p>
                     </td>
                   </tr>
                 )
-                : alertasVisibles.map((alerta, index) => {
+                : alertas.map((alerta, index) => {
                   const estadoVecino   = alerta.dniReportante ? vecinoEstadoMap.get(alerta.dniReportante) : undefined;
                   const estaBloqueado  = estadoVecino === 'BLOQUEADO' || estadoVecino === 'SUSPENDIDO';
                   const posicion = (page - 1) * (data?.limit ?? 10) + index + 1;
@@ -881,7 +870,6 @@ export default function AlertasSjlPage() {
                     >
                       <td className="px-4 py-3 font-mono text-xs text-gray-500">{posicion}</td>
                       <td className="px-4 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">{formatFecha(alerta.registradoEn)}</td>
-                      <td className="px-4 py-3"><TipoAlertaDemoBadge id={alerta.id} /></td>{/* DEMO-TIPOS */}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           {estaBloqueado && (
@@ -977,5 +965,48 @@ export default function AlertasSjlPage() {
         <DetallePanel alerta={seleccionada} onClose={() => setSeleccionada(null)} />
       )}
     </div>
+  );
+}
+
+// ── Pestañas: botón SOS y reportes de vecinos ─────────────────────────────────
+
+const VISTAS = [
+  { id: 'sos',      label: 'Alertas SOS',          href: '/alertas-sjl' },
+  { id: 'reportes', label: 'Reportes de vecinos',  href: '/alertas-sjl?vista=reportes' },
+];
+
+function VistasApp() {
+  const router = useRouter();
+  const vista  = useSearchParams().get('vista') === 'reportes' ? 'reportes' : 'sos';
+
+  return (
+    <div className="space-y-5">
+      <div role="tablist" className="flex gap-1 border-b border-gray-200 dark:border-gray-700">
+        {VISTAS.map((v) => (
+          <button
+            key={v.id}
+            role="tab"
+            aria-selected={vista === v.id}
+            onClick={() => router.replace(v.href)}
+            className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
+              vista === v.id
+                ? 'border-red-600 text-red-600 dark:text-red-400'
+                : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+            }`}
+          >
+            {v.label}
+          </button>
+        ))}
+      </div>
+      {vista === 'reportes' ? <ReportesVecinos /> : <AlertasSos />}
+    </div>
+  );
+}
+
+export default function AlertasSjlPage() {
+  return (
+    <Suspense>
+      <VistasApp />
+    </Suspense>
   );
 }
