@@ -173,6 +173,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
   }
 
   function isImage(nombre: string) { return /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(nombre); }
+  function isAudio(nombre: string) { return /\.(m4a|mp3|aac|weba|3gp)$/i.test(nombre); }
   function isVideo(nombre: string) { return /\.(mp4|webm|ogg|avi|mov)$/i.test(nombre); }
 
   const RADIO_CAMARAS = 500;
@@ -586,6 +587,10 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                         ) : video && url ? (
                           <div className="w-full aspect-square bg-gray-900 flex items-center justify-center">
                             <video src={url} className="w-full h-full object-contain" controls />
+                          </div>
+                        ) : isAudio(nombre) && url ? (
+                          <div className="w-full aspect-square bg-gray-100 dark:bg-gray-700/50 flex items-center justify-center p-2">
+                            <audio src={url} className="w-full" controls />
                           </div>
                         ) : (
                           <div className="w-full aspect-square bg-gray-100 dark:bg-gray-700/50 flex items-center justify-center">
