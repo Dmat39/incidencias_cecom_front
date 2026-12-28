@@ -1,10 +1,11 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { Bell, Sun, Moon } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
+import Campana from './Campana';
 import FuentesBanner from './FuentesBanner';
 import { useSocketConectado } from '@/hooks/useSocketConectado';
 import { iniciales, nombreVisible, rolVisible } from '@/lib/usuario';
@@ -14,19 +15,13 @@ const routeLabels: Record<string, string> = {
   '/incidencias/nueva': 'Nueva incidencia',
   '/incidencias': 'Registro general de incidencias',
   '/mapa': 'Mapa en vivo',
-  '/serenos': 'Serenos',
   '/usuarios': 'Usuarios',
   '/roles': 'Roles y módulos',
   '/catalogos': 'Catálogos',
   '/reportes': 'Reportes',
   '/metricas': 'Métricas de operadores',
   '/auditoria': 'Logs del sistema',
-  '/alertas-sjl/mapa': 'Mapa de alertas',
-  '/alertas-sjl': 'Alertas SJL: botón de pánico',
-  '/vecinos-app': 'Vecinos',
-  '/svi/incidencias': 'Pre-incidencias en vivo (SVI)',
-  '/svi/historial': 'Historial de incidencias (SVI)',
-  '/svi': 'SVI',
+  '/validacion': 'Validación general',
 };
 
 /** Título de la página actual; el detalle de una incidencia tiene el suyo. */
@@ -85,9 +80,7 @@ export default function Header() {
             {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </button>
         )}
-        <button className="relative p-2 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
-          <Bell className="h-5 w-5" />
-        </button>
+        <Campana />
         <div className="flex items-center gap-2 pl-1">
           <div className="w-8 h-8 rounded-full bg-green-600 flex items-center justify-center text-white font-bold text-xs shrink-0">
             {iniciales(user)}

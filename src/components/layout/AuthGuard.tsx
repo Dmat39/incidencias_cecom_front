@@ -10,15 +10,13 @@ const ROUTE_MODULO: Record<string, string> = {
   '/dashboard':   'dashboard',
   '/incidencias': 'incidencias',
   '/mapa':        'mapa',
-  '/serenos':     'serenos',
   '/usuarios':    'usuarios',
   '/roles':       'usuarios',
   '/catalogos':   'catalogos',
   '/reportes':    'reportes',
   '/auditoria':   'auditoria',
-  '/svi':         'svi',
-  '/alertas-sjl': 'alertas',
-  '/vecinos-app': 'alertas',
+  '/metricas':    'metricas',
+  '/validacion':  'alertas',
 };
 
 function getModuloForPath(pathname: string): string | null {
@@ -31,7 +29,7 @@ function getModuloForPath(pathname: string): string | null {
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { isAuthenticated, modulosPermitidos, setModulos, setJurisdicciones, logout, _hasHydrated } = useAuthStore();
+  const { isAuthenticated, modulosPermitidos, setPermisos, logout, _hasHydrated } = useAuthStore();
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
@@ -50,9 +48,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
           const { data } = await api.get('/auth/me');
           const payload = data?.data ?? data ?? {};
           const modulos: string[] = payload.modulosPermitidos ?? [];
-          const jurisdicciones: number[] = payload.jurisdiccionesAsignadas ?? [];
-          setModulos(modulos);
-          setJurisdicciones(jurisdicciones);
+          setPermisos({ ...payload, modulosPermitidos: modulos });
           checkAccess(modulos);
         } else {
           checkAccess(modulosPermitidos);
@@ -73,13 +69,33 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
           router.replace('/login');
           return;
         }
-        // Redirigir al primer módulo permitido
-        router.replace(`/${modulos[0]}`);
+        // Redirigir a la primera pantalla permitida
+        const ruta = Object.keys(ROUTE_MODULO).find((r) => modulos.includes(ROUTE_MODULO[r]));
+        if (ruta) router.replace(ruta);
       }
     };
 
     fetchMe();
   }, [isAuthenticated, pathname, _hasHydrated]);
+
+  // Si un administrador cambia el rol, el menú se actualiza sin volver a ingresar
+  useEffect(() => {
+    if (!_hasHydrated || !isAuthenticated) return;
+    const actualizar = async () => {
+      try {
+        const { data } = await api.get('/auth/me');
+        const yo = data?.data ?? data;
+        if (!yo?.modulosPermitidos) return;
+        setPermisos(yo);
+        useAuthStore.setState((s) => (s.user ? { user: { ...s.user, roles: yo.roles } } : s));
+      } catch {
+        // Sin conexión se conserva lo que ya había
+      }
+    };
+    actualizar();
+    const t = setInterval(actualizar, 60_000);
+    return () => clearInterval(t);
+  }, [_hasHydrated, isAuthenticated, setPermisos]);
 
   // Mientras Zustand rehydrata o hace el check, no mostrar nada
   if (!_hasHydrated) return null;

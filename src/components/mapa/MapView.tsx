@@ -20,13 +20,13 @@ interface MarkerStyle { color: string; pulse: boolean; size: number }
 
 function getMarkerStyle(estado?: string): MarkerStyle {
   const lower = (estado || '').toLowerCase();
-  if (lower.includes('pendiente'))                           return { color: '#ef4444', pulse: true,  size: 16 };
+  if (!lower || lower.includes('pendiente'))                           return { color: '#ef4444', pulse: true,  size: 16 };
   if (lower.includes('atencion') || lower.includes('atención')) return { color: '#f59e0b', pulse: false, size: 14 };
   if (lower.includes('atendida'))                            return { color: '#22c55e', pulse: false, size: 12 };
   return { color: '#6b7280', pulse: false, size: 10 };
 }
 
-function createMarkerIcon({ color, pulse, size }: MarkerStyle) {
+export function createMarkerIcon({ color, pulse, size }: MarkerStyle) {
   const ring = pulse
     ? `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
          width:${size + 12}px;height:${size + 12}px;border-radius:50%;
@@ -79,12 +79,14 @@ interface Props {
   zoom?: number;
   camaras?: CamaraCercana[];
   radioMetros?: number;
+  /** Marcadores de otras capas */
+  children?: React.ReactNode;
 }
 
 // San Juan de Lurigancho — igual que SGDH-FRONT
 const DEFAULT_CENTER: [number, number] = [-11.9699, -76.998];
 
-export default function MapView({ incidencias, center, zoom = 13, camaras, radioMetros }: Props) {
+export default function MapView({ incidencias, center, zoom = 13, camaras, radioMetros, children }: Props) {
   const router = useRouter();
 
   return (
@@ -210,6 +212,7 @@ export default function MapView({ incidencias, center, zoom = 13, camaras, radio
           </Marker>
         );
       })}
+      {children}
     </MapContainer>
   );
 }

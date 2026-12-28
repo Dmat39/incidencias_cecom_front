@@ -8,7 +8,7 @@ import GlobalPanicoNotifier from '@/components/layout/GlobalPanicoNotifier';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const fullBleed = pathname === '/mapa' || pathname === '/alertas-sjl/mapa';
+  const fullBleed = pathname === '/mapa';
 
   return (
     <AuthGuard>

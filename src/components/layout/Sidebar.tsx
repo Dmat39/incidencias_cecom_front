@@ -9,32 +9,25 @@ import { iniciales, nombreVisible, rolVisible } from '@/lib/usuario';
 import {
   LayoutDashboard,
   AlertTriangle,
+  ClipboardCheck,
   Map,
-  Shield,
   Users,
   BookOpen,
   FileBarChart,
-  MonitorPlay,
-  History,
-  ChevronDown,
   LogOut,
   BarChart2,
-  Smartphone,
-  Users2,
-  MapPin,
   ShieldCheck,
   ScrollText,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
 import Image from 'next/image';
-import { useState } from 'react';
 
 const navItems = [
   { href: '/dashboard',   label: 'Panel general', icon: LayoutDashboard, modulo: 'dashboard' },
+  { href: '/validacion',  label: 'Validación general', icon: ClipboardCheck, modulo: 'alertas' },
   { href: '/incidencias', label: 'Registro general', icon: AlertTriangle,   modulo: 'incidencias' },
   { href: '/mapa',        label: 'Mapa en vivo',  icon: Map,             modulo: 'mapa' },
-  // OCULTO-TEMPORAL: { href: '/serenos',     label: 'Serenos',       icon: Shield,          modulo: 'serenos' },
   { href: '/usuarios',    label: 'Usuarios',      icon: Users,           modulo: 'usuarios' },
   { href: '/roles',       label: 'Roles',         icon: ShieldCheck,     modulo: 'usuarios' },
   { href: '/catalogos',   label: 'Catálogos',     icon: BookOpen,        modulo: 'catalogos' },
@@ -47,17 +40,6 @@ const adminItems = [
   { href: '/auditoria',   label: 'Logs',          icon: ScrollText,      modulo: 'auditoria' },
 ];
 
-const sviSubItems = [
-  { href: '/svi/incidencias', label: 'Incidencias', icon: MonitorPlay },
-  { href: '/svi/historial',   label: 'Historial',   icon: History },
-];
-
-const alertasSubItems = [
-  { href: '/alertas-sjl',      label: 'Incidencias App', icon: Smartphone },
-  { href: '/vecinos-app',      label: 'Vecinos',         icon: Users2 },
-  { href: '/alertas-sjl/mapa', label: 'Mapa alertas',    icon: MapPin },
-];
-
 // Logo SJL recortado: 96 px de alto
 const SJL_ANCHO = 230;
 
@@ -68,23 +50,7 @@ const itemInactivo = 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hov
 export default function Sidebar() {
   const pathname = usePathname();
   const { user, logout, modulosPermitidos } = useAuthStore();
-  const { sidebarContraido: contraido, toggleSidebar, setSidebarContraido } = useUiStore();
-  const [sviOpen, setSviOpen] = useState(() => pathname.startsWith('/svi'));
-  const [alertasOpen, setAlertasOpen] = useState(() => pathname.startsWith('/alertas-sjl') || pathname.startsWith('/vecinos-app'));
-
-  const sviActive = pathname.startsWith('/svi');
-  const alertasActive = pathname.startsWith('/alertas-sjl') || pathname.startsWith('/vecinos-app');
-
-  // Con el menú contraído, abrir un grupo también expande el menú
-  const abrirGrupo = (set: (fn: (v: boolean) => boolean) => void) => {
-    if (contraido) {
-      setSidebarContraido(false);
-      set(() => true);
-    } else {
-      set((v) => !v);
-    }
-  };
-
+  const { sidebarContraido: contraido, toggleSidebar } = useUiStore();
   const renderItem = (item: (typeof navItems)[number]) => {
     if (!modulosPermitidos.includes(item.modulo)) return null;
     const Icon = item.icon;
@@ -128,97 +94,8 @@ export default function Sidebar() {
       </div>
 
       {/* Navegación */}
-      <nav className={cn('flex-1 min-h-0 py-4 space-y-1 overflow-y-auto', contraido ? 'px-2' : 'px-3')}>
+      <nav className={cn('scroll-menu flex-1 min-h-0 py-4 space-y-1 overflow-y-auto', contraido ? 'px-2' : 'px-3')}>
         {navItems.map((item) => renderItem(item))}
-
-        {/* ── Alertas SJL (desplegable) ── */}
-        {modulosPermitidos.includes('alertas') && (
-          <div>
-            <button
-              onClick={() => abrirGrupo(setAlertasOpen)}
-              title={contraido ? 'Alertas SJL' : undefined}
-              className={cn('w-full', itemBase, contraido ? 'justify-center py-2.5' : 'px-3 py-2.5', alertasActive ? itemActivo : itemInactivo)}
-            >
-              <Smartphone className={cn('h-5 w-5 shrink-0', alertasActive ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500')} />
-              {!contraido && (
-                <>
-                  <span className="flex-1 text-left">Alertas SJL</span>
-                  <ChevronDown className={cn('h-4 w-4 text-gray-400 dark:text-gray-500 transition-transform', alertasOpen && 'rotate-180')} />
-                </>
-              )}
-            </button>
-
-            {alertasOpen && !contraido && (
-              <div className="ml-4 mt-1 space-y-1 border-l border-gray-200 dark:border-gray-700 pl-3">
-                {alertasSubItems.map((sub) => {
-                  const Icon = sub.icon;
-                  const isActive = pathname === sub.href;
-                  return (
-                    <Link
-                      key={sub.href}
-                      href={sub.href}
-                      className={cn(
-                        'flex items-center gap-2 px-2 py-2 rounded-md text-sm transition-colors',
-                        isActive ? itemActivo : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-800 dark:hover:text-gray-100',
-                      )}
-                    >
-                      <Icon className={cn('h-4 w-4', isActive ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500')} />
-                      {sub.label}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ── SVI (desplegable) ── */}
-        {modulosPermitidos.includes('svi') && (
-          <div>
-            <button
-              onClick={() => abrirGrupo(setSviOpen)}
-              title={contraido ? 'SVI' : undefined}
-              className={cn(
-                'w-full', itemBase, contraido ? 'justify-center py-2.5' : 'px-3 py-2.5',
-                sviActive
-                  ? 'bg-slate-50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 font-semibold'
-                  : itemInactivo,
-              )}
-            >
-              <Shield className={cn('h-5 w-5 shrink-0', sviActive ? 'text-slate-600 dark:text-slate-400' : 'text-gray-400 dark:text-gray-500')} />
-              {!contraido && (
-                <>
-                  <span className="flex-1 text-left">SVI</span>
-                  <ChevronDown className={cn('h-4 w-4 text-gray-400 dark:text-gray-500 transition-transform', sviOpen && 'rotate-180')} />
-                </>
-              )}
-            </button>
-
-            {sviOpen && !contraido && (
-              <div className="ml-4 mt-1 space-y-1 border-l border-gray-200 dark:border-gray-700 pl-3">
-                {sviSubItems.map((sub) => {
-                  const Icon = sub.icon;
-                  const isActive = pathname === sub.href || pathname.startsWith(sub.href + '/');
-                  return (
-                    <Link
-                      key={sub.href}
-                      href={sub.href}
-                      className={cn(
-                        'flex items-center gap-2 px-2 py-2 rounded-md text-sm transition-colors',
-                        isActive
-                          ? 'bg-slate-50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 font-semibold'
-                          : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-800 dark:hover:text-gray-100',
-                      )}
-                    >
-                      <Icon className={cn('h-4 w-4', isActive ? 'text-slate-600 dark:text-slate-400' : 'text-gray-400 dark:text-gray-500')} />
-                      {sub.label}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* ── Al final: Logs (solo administradores) ── */}
         {adminItems.map((item) => renderItem(item))}

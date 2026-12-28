@@ -5,11 +5,18 @@ import dynamic from 'next/dynamic';
 import { useIncidenciasMapa } from '@/hooks/useIncidencias';
 import { useSocket } from '@/hooks/useSocket';
 import { useQueryClient } from '@tanstack/react-query';
-import { Layers, MapPin, LocateFixed, ChevronLeft, ChevronRight, CalendarDays, Search, Clock } from 'lucide-react';
+import { Layers, MapPin, LocateFixed, ChevronLeft, ChevronRight, CalendarDays, Search, Clock, Smartphone } from 'lucide-react';
+import { usePorValidar } from '@/hooks/usePorValidar';
+import { useAbrirCaso } from '@/hooks/useTurno';
+import { useAuthStore } from '@/store/authStore';
+import { infoReporte } from '@/components/alertas/categoriasReporte';
+import CasoAbierto from '@/components/alertas/CasoAbierto';
+import { formatFecha } from '@/components/alertas/MarcoCaso';
+import type { PuntoPorValidar } from '@/components/mapa/MapaEnVivo';
 import type { Incidencia } from '@/types';
 import type { MapaFilters } from '@/hooks/useIncidencias';
 
-const MapView = dynamic(() => import('@/components/mapa/MapView'), { ssr: false });
+const MapaEnVivo = dynamic(() => import('@/components/mapa/MapaEnVivo'), { ssr: false });
 
 const LAYERS = [
   { id: 'pendiente', label: 'Pendiente',   description: 'Sin atender',       color: '#ef4444' },
@@ -17,6 +24,27 @@ const LAYERS = [
   { id: 'atendida',  label: 'Atendida',    description: 'Ya resueltas',      color: '#22c55e' },
   { id: 'cerrada',   label: 'Cerrada',     description: 'Expediente cerrado',color: '#6b7280' },
 ];
+
+/** Llegaron de la app y aún no tienen código. */
+const CAPAS_POR_VALIDAR = [
+  { id: 'sos',        label: 'Botón SOS',      color: '#dc2626' },
+  { id: 'emergencia', label: 'Emergencias',    color: '#db2777' },
+  { id: 'incidente',  label: 'Urgencias',      color: '#7c3aed' },
+  { id: 'otros',      label: 'Otros reportes', color: '#0284c7' },
+];
+const colorDe = (capa: string) => CAPAS_POR_VALIDAR.find((c) => c.id === capa)!.color;
+
+/** Mismos rangos que usa el servidor para las incidencias: el turno noche es del día en que empieza. */
+function enRango(iso: string, desde: string, hasta: string, turno: MapaFilters['turno']) {
+  const [fecha, hora] = new Date(iso).toLocaleString('sv-SE', { timeZone: 'America/Lima' }).split(' ');
+  const h = Number(hora.slice(0, 2));
+  const turnoDe = h >= 6 && h < 14 ? 'mañana' : h >= 14 && h < 22 ? 'tarde' : 'noche';
+  let dia = fecha;
+  if (turno === 'noche' && h < 6) {
+    dia = new Date(Date.parse(`${fecha}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  }
+  return dia >= desde && dia <= hasta && (!turno || turno === turnoDe);
+}
 
 function todayStr() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Lima' });
@@ -31,7 +59,7 @@ function weekStartStr() {
 
 function matchLayer(id: string, estado?: string): boolean {
   const l = (estado || '').toLowerCase();
-  if (id === 'pendiente') return l.includes('pendiente');
+  if (id === 'pendiente') return !l || l.includes('pendiente');
   if (id === 'atencion')  return l.includes('atencion') || l.includes('atención');
   if (id === 'atendida')  return l.includes('atendida');
   if (id === 'cerrada')   return l.includes('cerrada');
@@ -71,6 +99,7 @@ export default function MapaPage() {
 
   const [visible, setVisible] = useState<Record<string, boolean>>({
     pendiente: true, atencion: true, atendida: true, cerrada: true,
+    sos: true, emergencia: true, incidente: true, otros: true,
   });
 
   const withCoords: Incidencia[] = mapaData || [];
@@ -81,6 +110,25 @@ export default function MapaPage() {
   function countLayer(id: string) {
     return withCoords.filter((i) => matchLayer(id, i.situacion?.descripcion)).length;
   }
+
+  const puedeValidar = useAuthStore((st) => st.modulosPermitidos.includes('alertas'));
+  const { data: pendientes } = usePorValidar(puedeValidar);
+  const { abierto, abrir, cerrar } = useAbrirCaso();
+
+  const porValidar: (PuntoPorValidar & { capa: string })[] = [
+    ...(pendientes?.alertas ?? []).filter((a) => a.latitud && a.longitud && a.registradoEn
+      && enRango(a.registradoEn, appliedInicio, appliedFin, turno)).map((a) => ({
+      capa: 'sos', clave: `sos-${a.id}`, lat: Number(a.latitud), lng: Number(a.longitud), color: colorDe('sos'),
+      titulo: 'Botón SOS', quien: a.nombreReportante ?? 'Sin nombre', detalle: a.direccion ?? 'Ubicación GPS',
+      fecha: formatFecha(a.registradoEn), abrir: () => abrir({ clase: 'sos', id: a.id }),
+    })),
+    ...(pendientes?.reportes ?? []).filter((r) => enRango(r.createdAt, appliedInicio, appliedFin, turno)).map((r) => ({
+      capa: r.categoria, clave: `reporte-${r.id}`, lat: r.lat, lng: r.lng, color: colorDe(r.categoria),
+      titulo: infoReporte(r).label, quien: `${r.user.nombres} ${r.user.apellidos}${r.esPersonal ? ` (${r.area ?? 'personal'})` : ''}`,
+      detalle: r.descripcion.slice(0, 140), fecha: formatFecha(r.createdAt), abrir: () => abrir({ clase: 'reporte', id: r.id }),
+    })),
+  ];
+  const porValidarVisibles = porValidar.filter((p) => visible[p.capa]);
 
   function setHoy() {
     const t = todayStr();
@@ -185,7 +233,7 @@ export default function MapaPage() {
           </button>
 
           <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
-            {isLoading ? 'Cargando...' : `${withCoords.length} incidencias en rango`}
+            {isLoading ? 'Cargando...' : `${withCoords.length} con código${puedeValidar ? ` · ${porValidar.length} por validar` : ''}`}
           </p>
         </div>
 
@@ -225,10 +273,29 @@ export default function MapaPage() {
           </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          {puedeValidar && (
+            <>
+              <p className="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Por validar</p>
+              {CAPAS_POR_VALIDAR.map((capa) => (
+                <div key={capa.id} className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                  <Smartphone style={{ color: capa.color }} className="h-4 w-4 shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-700 dark:text-gray-200 whitespace-nowrap">{capa.label}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">{porValidar.filter((p) => p.capa === capa.id).length}</p>
+                  </div>
+                  <LayerSwitch
+                    checked={visible[capa.id]}
+                    onChange={() => setVisible((v) => ({ ...v, [capa.id]: !v[capa.id] }))}
+                  />
+                </div>
+              ))}
+            </>
+          )}
+          <p className="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Con código</p>
           {LAYERS.map((layer) => (
             <div key={layer.id}
-              className="flex items-center gap-2 px-4 py-3 border-b border-gray-100 dark:border-gray-700/40 hover:bg-gray-50 dark:hover:bg-gray-800/60"
+              className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800/60"
             >
               <div className="flex-shrink-0">
                 {layer.id === 'pendiente'
@@ -248,35 +315,18 @@ export default function MapaPage() {
           ))}
         </div>
 
-        {/* Leyenda */}
         <div className="border-t border-gray-200 dark:border-gray-700/60 px-4 py-3 flex-shrink-0">
-          <p className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-2.5">Leyenda</p>
-          <div className="space-y-2">
-            {LAYERS.map((layer) => (
-              <div key={layer.id} className="flex items-center gap-2">
-                <div className="flex-shrink-0 rounded-full border-2 border-white dark:border-gray-800 shadow"
-                  style={{
-                    width:  layer.id === 'pendiente' ? 14 : layer.id === 'atencion' ? 12 : 10,
-                    height: layer.id === 'pendiente' ? 14 : layer.id === 'atencion' ? 12 : 10,
-                    backgroundColor: layer.color,
-                  }}
-                />
-                <span className="text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">{layer.label}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-gray-700/40 flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse inline-block" />
             <span className="text-xs text-gray-400 dark:text-gray-500">
-              {visibleIncidencias.length} marcadores visibles
+              {visibleIncidencias.length + porValidarVisibles.length} marcadores visibles
             </span>
           </div>
         </div>
       </div>
 
       {/* ── Botón toggle del panel (sobre el mapa) ── */}
-      <div className="relative flex-1">
+      <div className="relative isolate flex-1">
         <button
           onClick={() => setPanelOpen((v) => !v)}
           title={panelOpen ? 'Ocultar panel' : 'Mostrar panel'}
@@ -297,9 +347,11 @@ export default function MapaPage() {
             </div>
           </div>
         ) : (
-          <MapView incidencias={visibleIncidencias} />
+          <MapaEnVivo incidencias={visibleIncidencias} porValidar={porValidarVisibles} />
         )}
       </div>
+
+      {abierto && <CasoAbierto abierto={abierto} abrir={abrir} cerrar={cerrar} />}
     </div>
   );
 }
