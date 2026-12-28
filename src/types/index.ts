@@ -17,7 +17,6 @@ export interface UsuarioAuth {
   nombres?: string;
   apellidos?: string;
   roles: string[];
-  jurisdiccionesAsignadas?: number[];
 }
 
 export interface AuthState {
@@ -110,23 +109,41 @@ export interface CreateSerenoDto {
 
 // ─── USUARIO ──────────────────────────────────────────────────────────────────
 
+export interface Area {
+  id: number;
+  codigo: string;
+  nombre: string;
+  /** Clasifica con unidad, tipo y subtipo (solo Serenazgo) */
+  usaTipos: boolean;
+}
+
 export interface Usuario {
   id: number;
+  areaId?: number;
+  area?: Area;
   username?: string;
   email?: string;
   nombres?: string;
   apellidos?: string;
   habilitado?: boolean;
+  /** Sin DNI: cuenta anterior a Gestionate, falta vincularla */
+  dni?: string | null;
+  personal?: { estado: string; cargo: string; subgerencia: string } | null;
   roles?: { rol: { id: number; nombre: string } }[];
+  enLinea?: boolean;
+  ultimoIngreso?: string | null;
   createdAt?: string;
 }
 
 export interface CreateUsuarioDto {
+  dni?: string;
   username: string;
   email: string;
   password: string;
   nombres?: string;
   apellidos?: string;
+  areaId?: number;
+  habilitado?: boolean;
   roles?: string[];
 }
 
@@ -147,6 +164,7 @@ export interface Evidencia {
 export type TipoMotos = 'ANTIGUAS' | 'NUEVAS' | 'AMBAS';
 
 export interface Incidencia {
+  areaId: number;
   id: number;
   codigoIncidencia?: string;
   // Clasificación
