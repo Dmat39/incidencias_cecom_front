@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
+import { useArchivo } from './useArchivo';
+import type { PanicoAlerta } from './usePanicoAlertas';
 
 export type EstadoReporte = 'RECIBIDO' | 'EN_ATENCION' | 'ATENDIDO' | 'CERRADO';
 export type CategoriaReporte = 'emergencia' | 'incidente' | 'otros';
@@ -24,38 +25,71 @@ export interface ReporteApp {
   estado: EstadoReporte;
   operadorRef: string | null;
   createdAt: string;
+  /** Solo personal: cuándo pasó, si no fue al enviarlo */
+  ocurridoEn?: string | null;
+  /** Llegó desde la app del trabajador municipal */
+  esPersonal: boolean;
+  /** Área del trabajador al reportar */
+  area?: string | null;
+  /** Por qué se cerró sin incidencia */
+  motivoCierre?: string | null;
+  /** Área a la que se derivó */
+  derivadaA?: string | null;
   user: { id: number; nombres: string; apellidos: string; dni: string; telefono: string };
   archivos: ArchivoReporte[];
   jurisdiccion: { id: number; nombre: string } | null;
   incidenciaCecom: { id: number; codigoIncidencia: string } | null;
 }
 
-export interface FiltrosReportes {
+export interface FiltrosHistorial {
   page: number;
   fecha?: string;
-  estado?: EstadoReporte;
+  registro?: Registro;
+  /** Vecinos o el área municipal que reporta */
+  origen?: string;
   categoria?: CategoriaReporte;
   subtipo?: string;
 }
 
-interface ListaReportes {
-  data: ReporteApp[];
+/** Qué pasó con lo que llegó: sigue abierto, está en Registro general, se atendió sin código o se descartó. */
+export type Registro = 'por_validar' | 'con_codigo' | 'sin_codigo' | 'descartado';
+
+/** Subtipo con el que el historial cuenta las alertas del botón SOS, dentro de Emergencias. */
+export const SUBTIPO_SOS = 'SOS';
+
+export type FilaHistorial = { fecha: string; registro: Registro; origen: string } & (
+  | { clase: 'sos'; dato: PanicoAlerta }
+  | { clase: 'reporte'; dato: ReporteApp }
+);
+
+interface Historial {
+  data: FilaHistorial[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
   /** Totales por tipo, sin aplicar el filtro de categoría */
   conteos: { categoria: CategoriaReporte; subtipo: string; total: number }[];
+  /** Totales por registro, sin aplicar ese filtro */
+  porRegistro: Record<Registro, number>;
+  /** Totales por origen, sin aplicar ese filtro */
+  porOrigen: { origen: string; total: number }[];
 }
 
-const RAIZ = ['panico', 'reportes'] as const;
+const RAIZ = ['panico', 'historial'] as const;
 
-export function useReportesApp(filtros: FiltrosReportes) {
+function refrescar(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: RAIZ });
+  qc.invalidateQueries({ queryKey: ['panico', 'por-validar'] });
+}
+
+/** SOS y reportes de la app en una sola lista, lo más reciente primero. */
+export function useHistorialApp(filtros: FiltrosHistorial) {
   return useQuery({
     queryKey: [...RAIZ, filtros],
     queryFn: async () => {
-      const { data } = await api.get('/panico-app/reportes', { params: { ...filtros, limit: 20 } });
-      return data.data as ListaReportes;
+      const { data } = await api.get('/panico-app/historial', { params: { ...filtros, limit: 20 } });
+      return data.data as Historial;
     },
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
@@ -65,42 +99,32 @@ export function useReportesApp(filtros: FiltrosReportes) {
 export function useCambiarEstadoReporte() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, estado }: { id: number; estado: EstadoReporte }) => {
-      const { data } = await api.patch(`/panico-app/reportes/${id}/estado`, { estado });
+    mutationFn: async ({ id, estado, motivo }: { id: number; estado: EstadoReporte; motivo?: string }) => {
+      const { data } = await api.patch(`/panico-app/reportes/${id}/estado`, { estado, motivo });
       return data.data as ReporteApp;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: RAIZ }),
+    onSuccess: () => refrescar(qc),
   });
 }
 
-export function useCrearIncidenciaDeReporte() {
+export interface Validacion {
+  /** Tipo y subtipo: solo si el área que lo atiende los usa */
+  tipoCasoId?: number;
+  subTipoCasoId?: number;
+  severidadId: number;
+  areaId?: number;
+}
+
+/** Valida el reporte: genera el código y lo pasa a Registro general. */
+export function useValidarReporte() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { data } = await api.post(`/panico-app/reportes/${id}/incidencia`);
+    mutationFn: async ({ id, ...dto }: { id: number } & Validacion) => {
+      const { data } = await api.post(`/panico-app/reportes/${id}/incidencia`, dto);
       return data.data as { incidenciaId: number; codigoIncidencia: string; evidenciasFallidas: number };
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: RAIZ }),
+    onSuccess: () => refrescar(qc),
   });
 }
 
-/** Descarga la evidencia con la sesión del operador y la expone como URL local. */
-export function useArchivoReporte(reporteId: number, archivoId: number) {
-  const { data: blob, isError } = useQuery({
-    queryKey: ['panico', 'archivo-reporte', reporteId, archivoId],
-    queryFn: async () => {
-      const { data } = await api.get(`/panico-app/reportes/${reporteId}/archivos/${archivoId}`, { responseType: 'blob' });
-      return data as Blob;
-    },
-    staleTime: Infinity,
-    gcTime: 60_000,
-  });
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob) return;
-    const u = URL.createObjectURL(blob);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [blob]);
-  return { url, error: isError };
-}
+export const useArchivoReporte = (reporteId: number, archivoId: number) => useArchivo(`/panico-app/reportes/${reporteId}/archivos/${archivoId}`);

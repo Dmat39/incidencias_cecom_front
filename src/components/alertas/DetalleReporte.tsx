@@ -1,15 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { Calendar, CheckCircle, ExternalLink, FileCheck, FilePlus, Loader2, MapPin, Phone, ShieldAlert, User, X, XCircle } from 'lucide-react';
+import { CheckCircle, FileCheck, XCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  useArchivoReporte, useCambiarEstadoReporte, useCrearIncidenciaDeReporte,
-  type ArchivoReporte, type EstadoReporte, type ReporteApp,
+  useArchivoReporte, useCambiarEstadoReporte, useValidarReporte,
+  type ArchivoReporte, type EstadoReporte, type ReporteApp, type Validacion,
 } from '@/hooks/useReportesApp';
-import { CATEGORIAS, infoSubtipo } from './categoriasReporte';
+import { CATEGORIAS, infoReporte } from './categoriasReporte';
+import MarcoCaso, { BotonCaso, DatosCaso } from './MarcoCaso';
+import ValidarForm from './ValidarForm';
+import ConfirmarSinCodigo from './ConfirmarSinCodigo';
+import Derivar, { HistoriaDerivaciones } from './Derivar';
+import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
 
 const AlertaMapView = dynamic(() => import('./AlertaMapView'), {
@@ -39,144 +44,183 @@ export function mensajeError(e: any, porDefecto: string) {
   return typeof m === 'string' ? m : porDefecto;
 }
 
-function Evidencia({ reporteId, archivo }: { reporteId: number; archivo: ArchivoReporte }) {
+function Archivo({ reporteId, archivo, chica }: { reporteId: number; archivo: ArchivoReporte; chica?: boolean }) {
   const { url, error } = useArchivoReporte(reporteId, archivo.id);
-  if (error) return <p className="text-xs text-red-600 dark:text-red-400">No se pudo abrir la evidencia</p>;
-  if (!url) return <div className={cn('rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse', archivo.tipo === 'AUDIO' ? 'h-12 col-span-2' : 'h-48')} />;
-  if (archivo.tipo === 'AUDIO') return <audio src={url} controls className="w-full col-span-2" />;
-  if (archivo.tipo === 'VIDEO') return <video src={url} controls className="w-full h-48 rounded-lg bg-black object-contain" />;
+  const audio = archivo.tipo === 'AUDIO';
+  if (error) return <p className="flex h-full items-center justify-center p-3 text-center text-xs text-red-500">No se pudo abrir</p>;
+  if (!url) return <div className={cn('w-full animate-pulse rounded-lg bg-gray-200 dark:bg-gray-800', audio ? 'h-12' : 'h-full')} />;
+  if (audio) return <audio src={url} controls className="w-full" />;
+  if (archivo.tipo === 'VIDEO') return <video src={url} controls={!chica} className={cn('h-full w-full', chica ? 'object-cover' : 'object-contain')} />;
+  // eslint-disable-next-line @next/next/no-img-element
+  const foto = <img src={url} alt="Foto del caso" className={cn('h-full w-full', chica ? 'object-cover' : 'object-contain')} />;
+  return chica ? foto : <a href={url} target="_blank" rel="noopener noreferrer" title="Abrir en grande">{foto}</a>;
+}
+
+/** La foto o el video en grande; con varios, se elige abajo. */
+function Evidencias({ reporteId, archivos }: { reporteId: number; archivos: ArchivoReporte[] }) {
+  const visuales = archivos.filter((a) => a.tipo !== 'AUDIO');
+  const [elegida, setElegida] = useState(visuales[0]?.id);
+  const grande = visuales.find((a) => a.id === elegida);
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" title="Abrir en grande">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt="Foto enviada por el vecino" className="w-full h-48 rounded-lg object-cover" />
-    </a>
+    <div className="space-y-2">
+      {grande && <div className="h-80 overflow-hidden rounded-xl bg-gray-950"><Archivo key={grande.id} reporteId={reporteId} archivo={grande} /></div>}
+      {visuales.length > 1 && (
+        <div className="flex gap-2">
+          {visuales.map((a, i) => (
+            <button
+              key={a.id}
+              onClick={() => setElegida(a.id)}
+              aria-label={`Ver ${a.tipo === 'VIDEO' ? 'video' : 'foto'} ${i + 1}`}
+              aria-pressed={a.id === elegida}
+              className={cn('h-16 w-20 overflow-hidden rounded-lg border-2', a.id === elegida ? 'border-green-500' : 'border-transparent opacity-60 hover:opacity-100')}
+            >
+              <Archivo reporteId={reporteId} archivo={a} chica />
+            </button>
+          ))}
+        </div>
+      )}
+      {archivos.filter((a) => a.tipo === 'AUDIO').map((a) => <Archivo key={a.id} reporteId={reporteId} archivo={a} />)}
+    </div>
   );
 }
 
-const BOTON = 'flex items-center gap-1.5 disabled:opacity-50 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors';
+interface Props {
+  reporte: ReporteApp;
+  /** Lo está atendiendo otra persona */
+  soloVer: boolean;
+  aviso: ReactNode;
+  onClose: () => void;
+}
 
-export default function DetalleReporte({ reporte, onClose }: { reporte: ReporteApp; onClose: () => void }) {
+export default function DetalleReporte({ reporte, soloVer, aviso, onClose }: Props) {
   const router = useRouter();
+  const permitidas = useAuthStore((s) => s.acciones);
+  const acciones = soloVer ? [] : permitidas;
   const cambiar = useCambiarEstadoReporte();
-  const crear = useCrearIncidenciaDeReporte();
-  const [actual, setActual] = useState(reporte);
+  const validar = useValidarReporte();
+  const [propio, setActual] = useState(reporte);
+  const actual = soloVer ? reporte : propio;
+  const [cerrarSinCodigo, setCerrarSinCodigo] = useState<'ATENDIDO' | 'CERRADO' | null>(null);
 
   const categoria = CATEGORIAS[actual.categoria];
-  const { label, icono: Icono } = infoSubtipo(actual.subtipo);
+  const { label, icono: Icono } = infoReporte(actual);
   const abierto = actual.estado === 'RECIBIDO' || actual.estado === 'EN_ATENCION';
-  const ocupado = cambiar.isPending || crear.isPending;
+  const ocupado = cambiar.isPending || validar.isPending;
 
-  async function marcar(estado: EstadoReporte) {
+  async function marcar(estado: EstadoReporte, motivo?: string) {
     try {
-      setActual(await cambiar.mutateAsync({ id: actual.id, estado }));
+      const nuevo = await cambiar.mutateAsync({ id: actual.id, estado, motivo });
+      setActual((x) => ({ ...x, ...nuevo })); // conserva a dónde se derivó
       toast.success(`Reporte: ${ESTADOS[estado].label.toLowerCase()}`);
     } catch (e) {
       toast.error(mensajeError(e, 'No se pudo cambiar el estado'));
     }
   }
 
-  async function crearIncidencia() {
+  async function generarCodigo(datos: Validacion) {
     try {
-      const r = await crear.mutateAsync(actual.id);
-      toast.success(`Incidencia ${r.codigoIncidencia} creada`);
+      const r = await validar.mutateAsync({ id: actual.id, ...datos });
+      setActual((x) => ({
+        ...x,
+        estado: x.estado === 'RECIBIDO' ? 'EN_ATENCION' : x.estado,
+        incidenciaCecom: { id: r.incidenciaId, codigoIncidencia: r.codigoIncidencia },
+      }));
+      toast.success(`Código ${r.codigoIncidencia} generado: ya está en Registro general`);
       if (r.evidenciasFallidas) toast.error(`${r.evidenciasFallidas} evidencia(s) no se pudieron copiar`, { duration: 8000 });
-      router.push(`/incidencias/${r.incidenciaId}`);
     } catch (e) {
-      toast.error(mensajeError(e, 'No se pudo crear la incidencia'));
+      toast.error(mensajeError(e, 'No se pudo generar el código'));
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[94vh] overflow-y-auto">
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-200 dark:border-gray-700">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={cn('p-1.5 rounded-lg', categoria.color.fondo)}><Icono className={cn('h-4 w-4', categoria.color.texto)} /></span>
-            <span className="font-bold text-gray-800 dark:text-gray-100">{label}</span>
-            <span className="text-xs text-gray-400">{categoria.label} · Reporte #{actual.id}</span>
-            <EstadoReporteBadge estado={actual.estado} />
-          </div>
-          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors">
-            <X className="h-5 w-5 text-gray-500" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4">
-          <p className="text-sm text-gray-800 dark:text-gray-100 whitespace-pre-wrap break-words">{actual.descripcion}</p>
-
-          {actual.archivos.length > 0 && (
-            <div className="grid grid-cols-2 gap-3">
-              {actual.archivos.map((a) => <Evidencia key={a.id} reporteId={actual.id} archivo={a} />)}
-            </div>
-          )}
-
-          <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4 space-y-2.5 text-sm text-gray-600 dark:text-gray-400">
-            <p className="flex items-center gap-2">
-              <User className="h-4 w-4 text-gray-400" />
-              <span className="font-semibold text-gray-800 dark:text-gray-100">{actual.user.nombres} {actual.user.apellidos}</span>
-              <span className="text-xs text-gray-400">DNI {actual.user.dni}</span>
-            </p>
-            <p className="flex items-center gap-2"><Phone className="h-4 w-4 text-gray-400" />{actual.user.telefono}</p>
-            <p className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-gray-400" />
-              {new Date(actual.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' })}
-            </p>
-            <p className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-gray-400 flex-shrink-0" />
-              {[actual.direccionAprox, actual.jurisdiccion?.nombre].filter(Boolean).join(' · ') || `${actual.lat}, ${actual.lng}`}
-            </p>
-            {actual.operadorRef && !abierto && <p className="text-xs">Gestionado por <strong>{actual.operadorRef}</strong></p>}
-            {actual.operadorRef && actual.estado === 'EN_ATENCION' && <p className="text-xs">En atención por <strong>{actual.operadorRef}</strong></p>}
-          </div>
-
-          <div className="rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 h-64">
-            <AlertaMapView lat={actual.lat} lng={actual.lng} />
-          </div>
-
-          {abierto && (
-            <div className="border border-gray-200 dark:border-gray-700 rounded-xl p-3 flex flex-wrap gap-2">
-              {actual.estado === 'RECIBIDO' && (
-                <button disabled={ocupado} onClick={() => marcar('EN_ATENCION')} className={cn(BOTON, 'bg-yellow-500 hover:bg-yellow-600')}>
-                  <ShieldAlert className="h-3.5 w-3.5" /> Atender
-                </button>
-              )}
-              <button disabled={ocupado} onClick={() => marcar('ATENDIDO')} className={cn(BOTON, 'bg-green-600 hover:bg-green-700')}>
-                <CheckCircle className="h-3.5 w-3.5" /> Marcar atendido
-              </button>
-              <button disabled={ocupado} onClick={() => marcar('CERRADO')} className={cn(BOTON, 'bg-gray-500 hover:bg-gray-600')}>
-                <XCircle className="h-3.5 w-3.5" /> Cerrar sin atención
-              </button>
-            </div>
-          )}
-
-          <div className="flex gap-3">
-            {actual.incidenciaCecom ? (
-              <button
-                onClick={() => router.push(`/incidencias/${actual.incidenciaCecom!.id}`)}
-                className="flex-1 flex items-center justify-center gap-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 font-semibold text-sm py-2.5 rounded-xl"
-              >
-                <FileCheck className="h-4 w-4" /> Ver incidencia {actual.incidenciaCecom.codigoIncidencia}
-              </button>
-            ) : (
-              <button
-                disabled={ocupado}
-                onClick={crearIncidencia}
-                className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-sm py-2.5 rounded-xl transition-colors"
-              >
-                {crear.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus className="h-4 w-4" />} Crear incidencia
-              </button>
-            )}
-            <a
-              href={`https://www.google.com/maps?q=${actual.lat},${actual.lng}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 flex items-center justify-center gap-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 font-semibold text-sm py-2.5 rounded-xl transition-colors"
-            >
-              <ExternalLink className="h-4 w-4" /> Ver en Google Maps
-            </a>
-          </div>
-        </div>
-      </div>
+  const caso = { clase: 'reporte' as const, id: actual.id };
+  const conFoto = actual.archivos.some((a) => a.tipo !== 'AUDIO');
+  const mapa = (
+    <div className={cn('isolate overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700', conFoto ? 'h-44' : 'h-72')}>
+      <AlertaMapView lat={actual.lat} lng={actual.lng} />
     </div>
+  );
+  const puedeCerrar = abierto && acciones.includes(actual.incidenciaCecom ? 'validar' : 'descartar');
+  const puedeDerivar = acciones.includes('derivar');
+  const hayPie = puedeDerivar || puedeCerrar || !!actual.incidenciaCecom;
+
+  return (
+    <>
+      <MarcoCaso
+        icono={Icono}
+        color={categoria.color}
+        titulo={label}
+        detalle={`${categoria.label} · Reporte #${actual.id}`}
+        estado={<EstadoReporteBadge estado={actual.estado} />}
+        aviso={aviso}
+        onClose={onClose}
+        izquierda={
+          <>
+            {actual.archivos.length > 0 && <Evidencias reporteId={actual.id} archivos={actual.archivos} />}
+            <div>
+              <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400">Descripción</h3>
+              <p className={cn('mt-1 whitespace-pre-wrap break-words text-base leading-relaxed', actual.descripcion ? 'text-gray-900 dark:text-gray-50' : 'text-gray-500 dark:text-gray-400')}>
+                {actual.descripcion || (actual.archivos.length ? 'Sin descripción: guíate por la foto o el audio.' : 'Sin descripción.')}
+              </p>
+            </div>
+            <HistoriaDerivaciones caso={caso} />
+            {!conFoto && mapa}
+          </>
+        }
+        derecha={
+          <>
+            <DatosCaso
+              nombre={`${actual.user.nombres} ${actual.user.apellidos}`}
+              dni={actual.user.dni}
+              telefono={actual.user.telefono}
+              area={actual.esPersonal ? actual.area ?? 'Personal municipal' : undefined}
+              fecha={actual.createdAt}
+              ocurrido={actual.ocurridoEn}
+              direccion={actual.direccionAprox}
+              jurisdiccion={actual.jurisdiccion?.nombre}
+              mapa={`https://www.google.com/maps?q=${actual.lat},${actual.lng}`}
+              notas={
+                <>
+                  {actual.motivoCierre && <p className="text-xs">Cerrado sin código: <strong>{actual.motivoCierre}</strong></p>}
+                  {actual.operadorRef && !abierto && <p className="text-xs">Gestionado por <strong>{actual.operadorRef}</strong></p>}
+                  {actual.operadorRef && actual.estado === 'EN_ATENCION' && <p className="text-xs">En atención por <strong>{actual.operadorRef}</strong></p>}
+                </>
+              }
+            />
+            {conFoto && mapa}
+            {!actual.incidenciaCecom && acciones.includes('validar') && (
+              <ValidarForm reporte={actual} ocupado={ocupado} validando={validar.isPending} onValidar={generarCodigo} />
+            )}
+          </>
+        }
+        pie={hayPie && (
+          <>
+            <Derivar caso={caso} soloVer={soloVer} onCambioDeArea={onClose} />
+            {puedeCerrar && (
+              <BotonCaso icono={CheckCircle} tono={actual.incidenciaCecom ? 'verde' : 'neutro'} disabled={ocupado} onClick={() => (actual.incidenciaCecom ? marcar('ATENDIDO') : setCerrarSinCodigo('ATENDIDO'))}>
+                {actual.incidenciaCecom ? 'Marcar atendido' : 'Atendido sin código'}
+              </BotonCaso>
+            )}
+            {puedeCerrar && !actual.incidenciaCecom && (
+              <BotonCaso icono={XCircle} disabled={ocupado} onClick={() => setCerrarSinCodigo('CERRADO')}>Descartar</BotonCaso>
+            )}
+            {actual.incidenciaCecom && (
+              <span className="ml-auto">
+                <BotonCaso icono={FileCheck} tono="verde" onClick={() => router.push(`/incidencias/${actual.incidenciaCecom!.id}`)}>
+                  Ver incidencia {actual.incidenciaCecom.codigoIncidencia}
+                </BotonCaso>
+              </span>
+            )}
+          </>
+        )}
+      />
+
+      {cerrarSinCodigo && (
+        <ConfirmarSinCodigo
+          accion={cerrarSinCodigo === 'CERRADO' ? 'Descartado' : 'Atendido'}
+          onCancelar={() => setCerrarSinCodigo(null)}
+          onConfirmar={(motivo) => { marcar(cerrarSinCodigo, motivo); setCerrarSinCodigo(null); }}
+        />
+      )}
+    </>
   );
 }

@@ -1,11 +1,11 @@
 import {
   ShieldAlert, AlertTriangle, Leaf, VenetianMask, Bandage, CarFront, Flame, Ambulance, UserSearch,
   Wine, Volume2, Glasses, Swords, CircleParking, Dog, ShoppingCart, Construction, Trash2,
-  UtilityPole, Droplets, LightbulbOff, HeartHandshake, FileText, type LucideIcon,
+  UtilityPole, Droplets, LightbulbOff, HeartHandshake, FileText, CircleHelp, type LucideIcon,
 } from 'lucide-react';
 import type { CategoriaReporte } from '@/hooks/useReportesApp';
 
-/** Categorías y tipos que el vecino elige en la app Alerta SJL (constants/categorias.ts de la app). */
+/** Categorías de las dos apps. El trabajador indica la urgencia y el vecino toca el caso en su lista. */
 export const CATEGORIAS: Record<CategoriaReporte, {
   label: string;
   descripcion: string;
@@ -64,9 +64,23 @@ const SUBTIPOS: [inicio: string, label: string, icono: LucideIcon][] = [
   ['Aniegos', 'Aniego o desagüe', Droplets],
   ['Parques y calles sin', 'Parque o calle sin luz', LightbulbOff],
   ['Apoyo al vecino', 'Apoyo al vecino', HeartHandshake],
+  ['Por definir', 'Sin clasificar', CircleHelp],
 ];
 
+/** Las áreas sin tipos no clasifican: su caso se nombra por el área. */
+export const infoReporte = (r: { subtipo: string; esPersonal: boolean; area?: string | null }) => {
+  const info = infoSubtipo(r.subtipo);
+  return r.esPersonal && r.area && normalizar(r.subtipo) === 'POR DEFINIR' ? { ...info, label: `Reporte de ${r.area}` } : info;
+};
+
+const normalizar = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+
 export function infoSubtipo(subtipo: string): { label: string; icono: LucideIcon } {
-  const s = SUBTIPOS.find(([inicio]) => subtipo.startsWith(inicio));
-  return s ? { label: s[1], icono: s[2] } : { label: subtipo, icono: FileText };
+  const clave = normalizar(subtipo);
+  const s = SUBTIPOS.find(([inicio]) => clave.startsWith(normalizar(inicio)));
+  if (s) return { label: s[1], icono: s[2] };
+  // El personal elige del catálogo oficial, que está en mayúsculas
+  const texto = subtipo.replace(/\s+/g, ' ').trim().toLowerCase();
+  return { label: texto.charAt(0).toUpperCase() + texto.slice(1), icono: FileText };
 }

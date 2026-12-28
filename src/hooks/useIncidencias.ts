@@ -64,14 +64,19 @@ export function useIncidenciasStats(
   });
 }
 
-export function useCreateIncidencia() {
+/** Con una alerta SOS, el servidor guarda la incidencia y recién entonces cierra la alerta. */
+export function useCreateIncidencia(alertaSosId?: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (dto: CreateIncidenciaDto) => {
-      const { data } = await api.post<ApiResponse<Incidencia>>('/incidencias', dto);
+      const ruta = alertaSosId ? `/panico-app/alertas/${alertaSosId}/incidencia` : '/incidencias';
+      const { data } = await api.post<ApiResponse<Incidencia>>(ruta, dto);
       return data.data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: KEYS.all }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEYS.all });
+      if (alertaSosId) qc.invalidateQueries({ queryKey: ['panico'] });
+    },
   });
 }
 

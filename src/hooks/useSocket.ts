@@ -4,7 +4,7 @@ import { useEffect, useCallback } from 'react';
 import { connectSocket, disconnectSocket, getSocket } from '@/lib/socket';
 import type { Incidencia } from '@/types';
 
-type SocketEvent = 'nueva-incidencia' | 'incidencia-actualizada' | 'incidencia-atendida' | 'incidencia-cerrada' | 'alerta-panico-nueva' | 'alerta-panico-actualizada' | 'alerta-panico-tomada' | 'alerta-panico-liberada' | 'reporte-app-nuevo' | 'reporte-app-actualizado';
+type SocketEvent = 'nueva-incidencia' | 'incidencia-actualizada' | 'incidencia-atendida' | 'incidencia-cerrada' | 'alerta-panico-nueva' | 'alerta-panico-actualizada' | 'connect' | 'caso-turno' | 'caso-perdido' | 'reporte-app-nuevo' | 'reporte-app-actualizado' | 'caso-derivado' | 'caso-asignado' | 'correo-por-aprobar' | 'correo-resuelto';
 
 export function useSocket(
   events?: Partial<Record<SocketEvent, (data: any) => void>>
