@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useIncidencias } from '@/hooks/useIncidencias';
+import { useAuthStore } from '@/store/authStore';
 import { useSocket } from '@/hooks/useSocket';
 import { useEstadoIncidencias, useUnidades, useJurisdicciones, useSeveridades, useMedios, useTipoCasos, useTipoCasosByUnidad, useSubTipoCasos, useSubTipoCasosByTipo } from '@/hooks/useCatalogos';
 import EstadoBadge, { getEstadoDotColor } from '@/components/incidencias/EstadoBadge';
@@ -74,6 +75,7 @@ function CampoFiltro({ label, activo, children, className = '' }: {
 const campoActivo = 'border-green-500 dark:border-green-600 bg-green-50/50 dark:bg-green-900/10';
 
 export default function IncidenciasPage() {
+  const puedeRegistrar = useAuthStore((s) => s.acciones.includes('editar'));
   const router = useRouter();
   const qc = useQueryClient();
 
@@ -204,7 +206,7 @@ export default function IncidenciasPage() {
             </button>
           </div>
         )}
-        acciones={
+        acciones={puedeRegistrar &&
           <Button onClick={() => router.push('/incidencias/nueva')} className="bg-green-600 hover:bg-green-700">
             <Plus className="h-4 w-4 mr-1.5" /> Nueva incidencia
           </Button>

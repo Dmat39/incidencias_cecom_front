@@ -110,3 +110,71 @@
   .aliados-barrido { display: none; }
   .aliados-logo { animation: none; }
 }
+
+/* ── Barras de desplazamiento ──
+   Finas, redondeadas, sin flechas ni fondo; se marcan más al pasar el mouse.
+   No usar scrollbar-color fuera del @supports: en Chrome anula estos estilos. */
+:root {
+  --scroll-thumb: rgba(100, 116, 139, 0.35);
+  --scroll-thumb-hover: rgba(71, 85, 105, 0.6);
+  --scroll-thumb-active: rgba(22, 163, 74, 0.8);
+}
+.dark {
+  --scroll-thumb: rgba(148, 163, 184, 0.35);
+  --scroll-thumb-hover: rgba(148, 163, 184, 0.5);
+  --scroll-thumb-active: rgba(34, 197, 94, 0.75);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  /* El borde transparente deja la barra visible en 6px y conserva 10px para agarrarla */
+  background-color: var(--scroll-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  min-height: 40px;
+  min-width: 40px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-thumb-active);
+}
+
+/* Menú lateral: más fina y visible solo al usar el menú */
+.scroll-menu::-webkit-scrollbar {
+  width: 8px;
+}
+.scroll-menu::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+.scroll-menu:hover::-webkit-scrollbar-thumb,
+.scroll-menu:focus-within::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+}
+.scroll-menu:hover::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+.scroll-menu:hover::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-thumb-active);
+}
+
+/* Firefox */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}

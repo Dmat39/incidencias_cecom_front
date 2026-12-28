@@ -685,7 +685,7 @@ export default function DashboardPage() {
         )}
 
         <div className="mt-4 flex justify-end">
-          <Link href="/alertas-sjl"
+          <Link href="/validacion?ver=sos"
             className="text-xs font-semibold text-red-600 dark:text-red-400 hover:underline">
             Ver todas las alertas →
           </Link>

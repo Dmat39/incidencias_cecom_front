@@ -54,6 +54,13 @@ const ACCIONES: Record<string, { label: string; badge: string }> = {
   EXPORTAR:       { label: 'Exportar',         badge: GRIS },
   BLOQUEAR:       { label: 'Bloquear',         badge: ROJO },
   DESBLOQUEAR:    { label: 'Desbloquear',      badge: VERDE },
+  RESTABLECER_CLAVE: { label: 'Restablecer clave', badge: VERDE },
+  CERRAR_SESION:  { label: 'Cerrar sesión de la app', badge: AMBAR },
+  QUITAR_ACCESO:  { label: 'Quitar acceso a la app', badge: ROJO },
+  DERIVAR:         { label: 'Derivar caso', badge: VERDE },
+  APROBAR_CORREO:  { label: 'Aprobar correo nuevo', badge: VERDE },
+  RECHAZAR_CORREO: { label: 'Rechazar correo nuevo', badge: ROJO },
+  GENERAR_CODIGO: { label: 'Código para la app', badge: VERDE },
   SINCRONIZAR:    { label: 'Sincronizar',      badge: GRIS },
 };
 
@@ -65,6 +72,7 @@ const MODULOS_FILTRO = [
   { key: 'Botón de pánico', label: 'Botón de pánico' },
   { key: 'Usuarios',        label: 'Usuarios'        },
   { key: 'Roles',           label: 'Roles'           },
+  { key: 'Personal',        label: 'Personal'        },
   { key: 'Serenos',         label: 'Serenos'         },
   { key: 'Catálogos',       label: 'Catálogos'       },
   { key: 'Evidencias',      label: 'Evidencias'      },

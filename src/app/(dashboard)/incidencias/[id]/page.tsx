@@ -11,6 +11,8 @@ import {
   useUnidades, useTipoCasosByUnidad, useSubTipoCasosByTipo, useJurisdicciones,
   useTipoReportantes, useOperadoresByMedio,
 } from '@/hooks/useCatalogos';
+import { useAreas } from '@/hooks/useCasos';
+import EvidenciaArchivo from '@/components/incidencias/EvidenciaArchivo';
 import EstadoBadge from '@/components/incidencias/EstadoBadge';
 import ApoyoIncidenciaFields, { TIPO_MOTOS_LABEL, siNoLabel } from '@/components/incidencias/ApoyoIncidenciaFields';
 import { Button } from '@/components/ui/button';
@@ -21,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Save, Upload, X, FileText, File, ZoomIn, Pencil } from 'lucide-react';
+import { ArrowLeft, Save, Upload, X, Pencil } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatDate } from '@/lib/date';
 import type { CreateIncidenciaDto } from '@/types';
@@ -72,6 +74,10 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
 
   // El medio fija el prefijo del código y el código no se regenera al editar,
   // así que solo un admin puede cambiarlo (el backend lo rechaza con 403).
+  const { data: areas } = useAreas();
+  // Fiscalización y Transporte no clasifican, salvo lo que ya vino clasificado
+  const clasifica = !!inc?.unidadId || !!inc?.tipoCasoId || (areas?.find((a) => a.id === inc?.areaId)?.usaTipos ?? true);
+  const puedeEditar = useAuthStore((st) => st.acciones.includes('editar'));
   const esAdmin = useAuthStore((st) => st.user?.roles?.includes('admin') ?? false);
   const { data: tipoCasosFiltrados } = useTipoCasosByUnidad(editingGeneral ? editUnidadId : undefined);
   const { data: subTipoCasosFiltrados } = useSubTipoCasosByTipo(editingGeneral ? editTipoCasoId : undefined);
@@ -157,25 +163,6 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
     }
   }
 
-  const BASE_URL = process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3000';
-
-  function getEvidenciaUrl(rutaArchivo?: string | null, nombreArchivo?: string | null): string | null {
-    if (rutaArchivo) {
-      // rutaArchivo es ruta absoluta del servidor → extraer solo el nombre del archivo almacenado
-      const storedFilename = rutaArchivo.replace(/\\/g, '/').split('/').pop();
-      return `${BASE_URL}/uploads/${storedFilename}`;
-    }
-    if (nombreArchivo) {
-      // Copiado por srvi-backend → EXTERNAL_FILES_PATH/filename.ext
-      return `${BASE_URL}/files/${nombreArchivo}`;
-    }
-    return null;
-  }
-
-  function isImage(nombre: string) { return /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(nombre); }
-  function isAudio(nombre: string) { return /\.(m4a|mp3|aac|weba|3gp)$/i.test(nombre); }
-  function isVideo(nombre: string) { return /\.(mp4|webm|ogg|avi|mov)$/i.test(nombre); }
-
   const RADIO_CAMARAS = 500;
   const esDePanico = inc?.descripcion?.includes('BOTÓN DE PÁNICO') ?? false;
   const latHook = inc?.latitud ? Number(inc.latitud) : null;
@@ -233,7 +220,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
           </p>
         </div>
         <EstadoBadge estado={inc.situacion?.descripcion} className="text-sm px-3 py-1" />
-        <Select onValueChange={handleEstadoChange} value={String(inc.situacionId || '')}>
+        <Select disabled={!puedeEditar} onValueChange={handleEstadoChange} value={String(inc.situacionId || '')}>
           <SelectTrigger className="h-9 w-44 text-sm">
             <SelectValue placeholder="Cambiar estado" />
           </SelectTrigger>
@@ -268,7 +255,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                       <Save className="h-4 w-4 mr-1" /> Guardar
                     </Button>
                   </>
-                ) : (
+                ) : puedeEditar && (
                   <Button variant="outline" size="sm" onClick={startEditGeneral}>
                     <Pencil className="h-4 w-4 mr-1" /> Editar
                   </Button>
@@ -281,6 +268,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                   <div className="md:col-span-2">
                     <p className="text-xs text-green-700 font-semibold mb-3">Clasificación</p>
                   </div>
+                  {clasifica && <>
                   <div className="space-y-1">
                     <Label>Unidad</Label>
                     <Select
@@ -319,6 +307,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                       </SelectContent>
                     </Select>
                   </div>
+                  </>}
                   <div className="space-y-1">
                     <Label>Severidad</Label>
                     <Select
@@ -485,9 +474,11 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
                   <div className="space-y-2">
                     <p className="text-xs text-green-700 dark:text-green-400 font-semibold mb-2">Clasificación</p>
+                    {clasifica && <>
                     <DataRow label="Unidad" value={inc.unidad?.descripcion} />
                     <DataRow label="Tipo de caso" value={inc.tipoCaso?.codigo ? `${inc.tipoCaso.codigo} - ${inc.tipoCaso.descripcion}` : inc.tipoCaso?.descripcion} />
                     <DataRow label="Subtipo" value={inc.subTipoCaso?.codigo ? `${inc.subTipoCaso.codigo} - ${inc.subTipoCaso.descripcion}${inc.subTipoCaso.urgencia ? ` (${inc.subTipoCaso.urgencia})` : ''}` : inc.subTipoCaso?.descripcion} />
+                    </>}
                     <DataRow label="Severidad" value={inc.severidad?.descripcion} />
                     <DataRow label="Jurisdicción" value={inc.jurisdiccion?.nombre || inc.jurisdiccion?.codigo} />
                   </div>
@@ -543,7 +534,7 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
           <Card className="border border-gray-200 dark:border-gray-700">
             <CardContent className="p-5 space-y-4">
               {/* Upload */}
-              <div className="flex items-center gap-3">
+              {puedeEditar && <div className="flex items-center gap-3">
                 <Input
                   type="file"
                   accept="image/*,video/*,.pdf,.doc,.docx"
@@ -553,76 +544,14 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
                 <Button onClick={handleUpload} disabled={!fileInput || uploadEvidencia.isPending} className="bg-green-600 hover:bg-green-700">
                   <Upload className="h-4 w-4 mr-1" /> Subir
                 </Button>
-              </div>
+              </div>}
 
               {/* Galería */}
               {evidencias.length === 0 ? (
                 <p className="text-center py-8 text-gray-400 text-sm">No hay evidencias adjuntas</p>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                  {evidencias.map((ev) => {
-                    const url = getEvidenciaUrl(ev.rutaArchivo, ev.nombreArchivo);
-                    const nombre = ev.nombreArchivo || ev.rutaArchivo?.replace(/\\/g, '/').split('/').pop() || '';
-                    const imagen = isImage(nombre);
-                    const video  = isVideo(nombre);
-
-                    return (
-                      <div key={ev.id} className="group relative border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden bg-gray-50 dark:bg-gray-800/50 flex flex-col">
-                        {/* Previsualización */}
-                        {imagen && url ? (
-                          <button
-                            className="relative w-full aspect-square overflow-hidden bg-gray-100 dark:bg-gray-700/50 flex items-center justify-center"
-                            onClick={() => setLightbox(url)}
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={url}
-                              alt={ev.nombreArchivo || 'evidencia'}
-                              className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                            />
-                            <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-                              <ZoomIn className="h-6 w-6 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
-                            </span>
-                          </button>
-                        ) : video && url ? (
-                          <div className="w-full aspect-square bg-gray-900 flex items-center justify-center">
-                            <video src={url} className="w-full h-full object-contain" controls />
-                          </div>
-                        ) : isAudio(nombre) && url ? (
-                          <div className="w-full aspect-square bg-gray-100 dark:bg-gray-700/50 flex items-center justify-center p-2">
-                            <audio src={url} className="w-full" controls />
-                          </div>
-                        ) : (
-                          <div className="w-full aspect-square bg-gray-100 dark:bg-gray-700/50 flex items-center justify-center">
-                            {nombre.endsWith('.pdf')
-                              ? <FileText className="h-10 w-10 text-red-400" />
-                              : <File className="h-10 w-10 text-gray-400" />}
-                          </div>
-                        )}
-
-                        {/* Info + descarga */}
-                        <div className="p-2 flex flex-col gap-0.5">
-                          <p className="text-xs text-gray-700 dark:text-gray-300 truncate font-medium" title={nombre || ''}>
-                            {nombre || 'archivo'}
-                          </p>
-                          {ev.fechaHoraRegistro && (
-                            <p className="text-xs text-gray-400">{formatDate(ev.fechaHoraRegistro, 'dd/MM/yy HH:mm')}</p>
-                          )}
-                          {url && (
-                            <a
-                              href={url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              download={ev.nombreArchivo || true}
-                              className="text-xs text-green-600 hover:underline mt-0.5"
-                            >
-                              Descargar
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {evidencias.map((ev) => <EvidenciaArchivo key={ev.id} ev={ev} onAmpliar={setLightbox} />)}
                 </div>
               )}
             </CardContent>
