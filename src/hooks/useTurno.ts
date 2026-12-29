@@ -52,12 +52,20 @@ export function useAbrirCaso() {
   // `vez` cambia en cada apertura: el detalle empieza con los datos de ahora
   const [abierto, setAbierto] = useState<(Caso & { fila: FilaHistorial; puedeTomar: boolean; vez: number }) | null>(null);
   // Se renueva solo cuando cambia algo en Validación general
-  const { data: alDia } = useQuery({
+  const { data: alDia, error } = useQuery({
     queryKey: claveVer(abierto),
     enabled: !!abierto,
     staleTime: Infinity,
     queryFn: () => traerCaso(abierto!),
   });
+
+  // Le cambiaron el rol, o el caso pasó a otro, mientras lo tenía abierto
+  const sinPermiso = [403, 404].includes((error as any)?.response?.status);
+  useEffect(() => {
+    if (!sinPermiso) return;
+    setAbierto(null);
+    toast.error('Este caso ya no te corresponde', { id: 'caso-ajeno' });
+  }, [sinPermiso]);
 
   async function abrir(caso: Caso, forzar = false) {
     const clave = claveCaso(caso);

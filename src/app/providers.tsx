@@ -12,7 +12,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         defaultOptions: {
           queries: {
             staleTime: 30 * 1000,
-            retry: 1,
+            // Sin permiso o no existe: repetirlo no cambia la respuesta
+            retry: (fallos, e: any) => fallos < 1 && !(e?.response?.status >= 400 && e.response.status < 500),
           },
         },
       })

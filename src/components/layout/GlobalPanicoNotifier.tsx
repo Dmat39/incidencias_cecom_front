@@ -84,7 +84,10 @@ export default function GlobalPanicoNotifier() {
     return () => { relojes.forEach(clearInterval); document.title = TITULO; };
   }, [hayAlarma]);
 
-  useEffect(() => { if (valida) cargarTurnos(); }, [valida]);
+  useEffect(() => {
+    if (valida) cargarTurnos();
+    else useAvisos.getState().dejarSolo((a) => a.id.startsWith('incidencia-')); // ya no le tocan: que no sigan sonando
+  }, [valida]);
 
   // Lo que otro ya atendió, derivó o cerró deja de avisar; lo que solo está viendo, espera por si lo deja
   useEffect(() => {
