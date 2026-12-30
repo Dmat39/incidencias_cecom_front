@@ -75,9 +75,9 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
   // El medio fija el prefijo del código y el código no se regenera al editar,
   // así que solo un admin puede cambiarlo (el backend lo rechaza con 403).
   const { data: areas } = useAreas();
-  // Fiscalización y Transporte no clasifican, salvo lo que ya vino clasificado
   const clasifica = !!inc?.unidadId || !!inc?.tipoCasoId || (areas?.find((a) => a.id === inc?.areaId)?.usaTipos ?? true);
   const puedeEditar = useAuthStore((st) => st.acciones.includes('editar'));
+  const usuario = useAuthStore((st) => st.user?.username);
   const esAdmin = useAuthStore((st) => st.user?.roles?.includes('admin') ?? false);
   const { data: tipoCasosFiltrados } = useTipoCasosByUnidad(editingGeneral ? editUnidadId : undefined);
   const { data: subTipoCasosFiltrados } = useSubTipoCasosByTipo(editingGeneral ? editTipoCasoId : undefined);
@@ -245,9 +245,13 @@ export default function IncidenciaDetailPage({ params }: { params: { id: string 
           <Card className="border border-gray-200 dark:border-gray-700">
             <CardContent className="p-5 space-y-4">
               {/* Encabezado con botón editar/cancelar */}
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 {editingGeneral ? (
                   <>
+                    <p className="mr-auto flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+                      <Pencil className="h-4 w-4 shrink-0" />
+                      <span><strong>{usuario}</strong> está editando esta incidencia.</span>
+                    </p>
                     <Button variant="outline" size="sm" onClick={() => setEditingGeneral(false)}>
                       Cancelar
                     </Button>

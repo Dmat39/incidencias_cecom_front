@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useIncidenciasMapa } from '@/hooks/useIncidencias';
+import { refrescarPronto } from '@/lib/refrescar';
 import { useSocket } from '@/hooks/useSocket';
 import { useQueryClient } from '@tanstack/react-query';
 import { Layers, MapPin, LocateFixed, ChevronLeft, ChevronRight, CalendarDays, Search, Clock, Smartphone } from 'lucide-react';
@@ -22,7 +23,6 @@ const LAYERS = [
   { id: 'pendiente', label: 'Pendiente',   description: 'Sin atender',       color: '#ef4444' },
   { id: 'atencion',  label: 'En Atención', description: 'Siendo atendidas',  color: '#f59e0b' },
   { id: 'atendida',  label: 'Atendida',    description: 'Ya resueltas',      color: '#22c55e' },
-  { id: 'cerrada',   label: 'Cerrada',     description: 'Expediente cerrado',color: '#6b7280' },
 ];
 
 /** Llegaron de la app y aún no tienen código. */
@@ -62,7 +62,6 @@ function matchLayer(id: string, estado?: string): boolean {
   if (id === 'pendiente') return !l || l.includes('pendiente');
   if (id === 'atencion')  return l.includes('atencion') || l.includes('atención');
   if (id === 'atendida')  return l.includes('atendida');
-  if (id === 'cerrada')   return l.includes('cerrada');
   return false;
 }
 
@@ -98,14 +97,15 @@ export default function MapaPage() {
   const [panelOpen, setPanelOpen] = useState(true);
 
   const [visible, setVisible] = useState<Record<string, boolean>>({
-    pendiente: true, atencion: true, atendida: true, cerrada: true,
+    pendiente: true, atencion: true, atendida: true,
     sos: true, emergencia: true, incidente: true, otros: true,
   });
 
   const withCoords: Incidencia[] = mapaData || [];
-  const visibleIncidencias = withCoords.filter((inc) =>
+  // Solo cambia con los datos o las capas: si no, el mapa rehace todos sus puntos cada vez que se pinta la pantalla
+  const visibleIncidencias = useMemo(() => (mapaData ?? []).filter((inc: Incidencia) =>
     LAYERS.some((l) => visible[l.id] && matchLayer(l.id, inc.situacion?.descripcion))
-  );
+  ), [mapaData, visible]);
 
   function countLayer(id: string) {
     return withCoords.filter((i) => matchLayer(id, i.situacion?.descripcion)).length;
@@ -153,9 +153,9 @@ export default function MapaPage() {
   }
 
   useSocket({
-    'nueva-incidencia':       () => qc.invalidateQueries({ queryKey: ['incidencias', 'mapa'] }),
-    'incidencia-actualizada': () => qc.invalidateQueries({ queryKey: ['incidencias', 'mapa'] }),
-    'incidencia-atendida':    () => qc.invalidateQueries({ queryKey: ['incidencias', 'mapa'] }),
+    'nueva-incidencia':       () => refrescarPronto(qc, ['incidencias', 'mapa']),
+    'incidencia-actualizada': () => refrescarPronto(qc, ['incidencias', 'mapa']),
+    'incidencia-atendida':    () => refrescarPronto(qc, ['incidencias', 'mapa']),
   });
 
   return (

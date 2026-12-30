@@ -178,3 +178,9 @@
     scrollbar-color: var(--scroll-thumb) transparent;
   }
 }
+
+/* Punto que late en el mapa */
+@keyframes lf-pulse {
+  0% { transform: translate(-50%, -50%) scale(.8); opacity: .8; }
+  100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+}

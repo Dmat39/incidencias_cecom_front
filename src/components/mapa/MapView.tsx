@@ -1,5 +1,6 @@
 'use client';
 
+import { memo, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MapContainer, TileLayer, Marker, Popup, useMap, ZoomControl, Circle } from 'react-leaflet';
 import L from 'leaflet';
@@ -26,15 +27,20 @@ function getMarkerStyle(estado?: string): MarkerStyle {
   return { color: '#6b7280', pulse: false, size: 10 };
 }
 
+const iconos = new Map<string, L.DivIcon>();
+
+/** Hay pocos estilos distintos: los puntos iguales comparten el mismo icono */
 export function createMarkerIcon({ color, pulse, size }: MarkerStyle) {
+  const clave = `${color}|${pulse}|${size}`;
+  const listo = iconos.get(clave);
+  if (listo) return listo;
   const ring = pulse
     ? `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
          width:${size + 12}px;height:${size + 12}px;border-radius:50%;
          border:2px solid ${color};animation:lf-pulse 1.6s ease-out infinite;opacity:0.55;"></div>`
     : '';
-  return L.divIcon({
-    html: `<style>@keyframes lf-pulse{0%{transform:translate(-50%,-50%) scale(.8);opacity:.8}100%{transform:translate(-50%,-50%) scale(2.2);opacity:0}}</style>
-      <div style="position:relative;width:${size}px;height:${size}px;">
+  const icono = L.divIcon({
+    html: `<div style="position:relative;width:${size}px;height:${size}px;">
         ${ring}
         <div style="position:absolute;top:0;left:0;width:${size}px;height:${size}px;
           border-radius:50%;background:${color};border:2.5px solid white;
@@ -45,6 +51,8 @@ export function createMarkerIcon({ color, pulse, size }: MarkerStyle) {
     iconAnchor: [size / 2, size / 2],
     popupAnchor:[0, -(size / 2 + 6)],
   });
+  iconos.set(clave, icono);
+  return icono;
 }
 
 function SetView({ center, zoom }: { center: [number, number]; zoom: number }) {
@@ -73,6 +81,114 @@ function createCameraIcon(tipo: 'municipal' | 'vecinal') {
   });
 }
 
+function DetallePunto({ inc }: { inc: Incidencia }) {
+  const router = useRouter();
+  const style = getMarkerStyle(inc.situacion?.descripcion);
+  return (
+    <div style={{ fontFamily: 'inherit', fontSize: 13 }}>
+      {/* Código */}
+      <p style={{ fontWeight: 700, color: '#1f2937', marginBottom: 4 }}>
+        {inc.codigoIncidencia || `#${inc.id}`}
+      </p>
+
+      {/* Tipo */}
+      <p style={{ color: '#374151', fontWeight: 600, marginBottom: 6 }}>
+        {inc.tipoCaso?.descripcion || 'Sin tipo'}
+      </p>
+
+      {/* Detalles */}
+      {inc.unidad?.descripcion && (
+        <p style={{ fontSize: 11, color: '#6b7280', marginBottom: 3 }}>
+          Unidad: {inc.unidad.descripcion}
+        </p>
+      )}
+      {inc.direccion && (
+        <p style={{ fontSize: 11, color: '#6b7280', marginBottom: 3 }}>
+          📍 {inc.direccion}
+        </p>
+      )}
+      {inc.registradoEn && (
+        <p style={{ fontSize: 11, color: '#9ca3af', marginBottom: 8 }}>
+          {formatDate(inc.registradoEn, 'dd/MM/yy HH:mm')}
+        </p>
+      )}
+
+      {/* Estado chip */}
+      <div style={{ marginBottom: 10 }}>
+        <span style={{
+          display: 'inline-block',
+          padding: '2px 8px',
+          borderRadius: 9999,
+          fontSize: 11,
+          fontWeight: 600,
+          background: style.color + '20',
+          color: style.color,
+          border: `1px solid ${style.color}40`,
+        }}>
+          {inc.situacion?.descripcion || 'Sin estado'}
+        </span>
+      </div>
+
+      {/* Botón Ver */}
+      <button
+        onClick={() => router.push(`/incidencias/${inc.id}`)}
+        style={{
+          display: 'block', width: '100%', padding: '6px 0',
+          background: '#16a34a', color: 'white', border: 'none',
+          borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer',
+        }}
+      >
+        Ver detalle →
+      </button>
+    </div>
+  );
+}
+
+/** Con más puntos que estos, el mapa los dibuja en una sola imagen: miles de iconos lo trabarían */
+const MAX_ICONOS = 1000;
+
+const puntoDe = (inc: Incidencia): [number, number] | null =>
+  (Number(inc.latitud) && Number(inc.longitud) ? [Number(inc.latitud), Number(inc.longitud)] : null);
+
+const PuntosIncidencias = memo(function PuntosIncidencias({ incidencias }: { incidencias: Incidencia[] }) {
+  if (incidencias.length > MAX_ICONOS) return <PuntosDibujados incidencias={incidencias} />;
+  return incidencias.map((inc) => {
+    const punto = puntoDe(inc);
+    return punto && (
+      <Marker key={inc.id} position={punto} icon={createMarkerIcon(getMarkerStyle(inc.situacion?.descripcion))}>
+        <Popup maxWidth={240}><DetallePunto inc={inc} /></Popup>
+      </Marker>
+    );
+  });
+});
+
+function PuntosDibujados({ incidencias }: { incidencias: Incidencia[] }) {
+  const map = useMap();
+  const [elegida, setElegida] = useState<Incidencia | null>(null);
+
+  useEffect(() => {
+    setElegida(null);
+    const renderer = L.canvas({ padding: 0.3 });
+    const capa = L.layerGroup();
+    for (const inc of incidencias) {
+      const punto = puntoDe(inc);
+      if (!punto) continue;
+      const { color, size } = getMarkerStyle(inc.situacion?.descripcion);
+      L.circleMarker(punto, { renderer, radius: size / 2, color: 'white', weight: 2, fillColor: color, fillOpacity: 1 })
+        .on('click', () => setElegida(inc))
+        .addTo(capa);
+    }
+    capa.addTo(map);
+    return () => { capa.remove(); renderer.remove(); };
+  }, [incidencias, map]);
+
+  return elegida && (
+    <Popup key={elegida.id} position={puntoDe(elegida)!} maxWidth={240} eventHandlers={{ remove: () => setElegida(null) }}>
+      <DetallePunto inc={elegida} />
+    </Popup>
+  );
+}
+
 interface Props {
   incidencias: Incidencia[];
   center?: [number, number];
@@ -87,8 +203,6 @@ interface Props {
 const DEFAULT_CENTER: [number, number] = [-11.9699, -76.998];
 
 export default function MapView({ incidencias, center, zoom = 13, camaras, radioMetros, children }: Props) {
-  const router = useRouter();
-
   return (
     <MapContainer
       center={center || DEFAULT_CENTER}
@@ -142,76 +256,7 @@ export default function MapView({ incidencias, center, zoom = 13, camaras, radio
         </Marker>
       ))}
 
-      {incidencias.map((inc) => {
-        const lat = inc.latitud ? Number(inc.latitud) : null;
-        const lng = inc.longitud ? Number(inc.longitud) : null;
-        if (!lat || !lng) return null;
-
-        const style = getMarkerStyle(inc.situacion?.descripcion);
-
-        return (
-          <Marker key={inc.id} position={[lat, lng]} icon={createMarkerIcon(style)}>
-            <Popup maxWidth={240}>
-              <div style={{ fontFamily: 'inherit', fontSize: 13 }}>
-                {/* Código */}
-                <p style={{ fontWeight: 700, color: '#1f2937', marginBottom: 4 }}>
-                  {inc.codigoIncidencia || `#${inc.id}`}
-                </p>
-
-                {/* Tipo */}
-                <p style={{ color: '#374151', fontWeight: 600, marginBottom: 6 }}>
-                  {inc.tipoCaso?.descripcion || 'Sin tipo'}
-                </p>
-
-                {/* Detalles */}
-                {inc.unidad?.descripcion && (
-                  <p style={{ fontSize: 11, color: '#6b7280', marginBottom: 3 }}>
-                    Unidad: {inc.unidad.descripcion}
-                  </p>
-                )}
-                {inc.direccion && (
-                  <p style={{ fontSize: 11, color: '#6b7280', marginBottom: 3 }}>
-                    📍 {inc.direccion}
-                  </p>
-                )}
-                {inc.registradoEn && (
-                  <p style={{ fontSize: 11, color: '#9ca3af', marginBottom: 8 }}>
-                    {formatDate(inc.registradoEn, 'dd/MM/yy HH:mm')}
-                  </p>
-                )}
-
-                {/* Estado chip */}
-                <div style={{ marginBottom: 10 }}>
-                  <span style={{
-                    display: 'inline-block',
-                    padding: '2px 8px',
-                    borderRadius: 9999,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    background: style.color + '20',
-                    color: style.color,
-                    border: `1px solid ${style.color}40`,
-                  }}>
-                    {inc.situacion?.descripcion || 'Sin estado'}
-                  </span>
-                </div>
-
-                {/* Botón Ver */}
-                <button
-                  onClick={() => router.push(`/incidencias/${inc.id}`)}
-                  style={{
-                    display: 'block', width: '100%', padding: '6px 0',
-                    background: '#16a34a', color: 'white', border: 'none',
-                    borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer',
-                  }}
-                >
-                  Ver detalle →
-                </button>
-              </div>
-            </Popup>
-          </Marker>
-        );
-      })}
+      <PuntosIncidencias incidencias={incidencias} />
       {children}
     </MapContainer>
   );

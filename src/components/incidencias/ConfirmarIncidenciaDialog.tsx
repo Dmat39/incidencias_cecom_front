@@ -127,7 +127,7 @@ export default function ConfirmarIncidenciaDialog({
               <p className="mt-3 flex items-start gap-1.5 rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-2.5 py-2 text-xs text-red-700 dark:text-red-300">
                 <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                 <span>
-                  <strong>BPD</strong> es solo para incidencias creadas desde una alerta del botón de pánico (módulo Alertas SJL).
+                  <strong>BPD</strong> es solo para incidencias creadas desde una alerta del botón de pánico (módulo Validación general).
                   Si el vecino llamó o escribió, elija Telefonía o WhatsApp.
                 </span>
               </p>

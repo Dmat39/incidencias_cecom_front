@@ -58,6 +58,8 @@ const ACCIONES: Record<string, { label: string; badge: string }> = {
   CERRAR_SESION:  { label: 'Cerrar sesión de la app', badge: AMBAR },
   QUITAR_ACCESO:  { label: 'Quitar acceso a la app', badge: ROJO },
   DERIVAR:         { label: 'Derivar caso', badge: VERDE },
+  ABRIR_CASO:      { label: 'Abrir caso', badge: GRIS },
+  CORREGIR_TEXTO:  { label: 'Corregir texto', badge: AMBAR },
   APROBAR_CORREO:  { label: 'Aprobar correo nuevo', badge: VERDE },
   RECHAZAR_CORREO: { label: 'Rechazar correo nuevo', badge: ROJO },
   GENERAR_CODIGO: { label: 'Código para la app', badge: VERDE },
@@ -67,6 +69,7 @@ const ACCIONES: Record<string, { label: string; badge: string }> = {
 const MODULOS_FILTRO = [
   { key: '',                label: 'Todos'           },
   { key: 'Sesión',          label: 'Sesión'          },
+  { key: 'Validación general', label: 'Validación general' },
   { key: 'Incidencias',     label: 'Registro general' },
   { key: 'SVI',             label: 'SVI'             },
   { key: 'Botón de pánico', label: 'Botón de pánico' },
@@ -97,7 +100,7 @@ const CAMPOS: Record<string, string> = {
   apoyoConvenio: 'Apoyo de convenio', participacionMotorizados: 'Motorizados',
   tipoMotos: 'Tipo de motos', cargoSerenoId: 'Cargo', estado: 'Estado', motivo: 'Motivo',
   ip: 'IP', ruta: 'Ruta', id: 'ID', origen: 'Origen', preincidenciaId: 'Pre-incidencia',
-  reportante: 'Reportante', dni: 'DNI', tipo: 'Tipo',
+  reporte: 'Reporte', reportante: 'Reportante', dni: 'DNI', tipo: 'Tipo',
   rol: 'Rol', error: 'Error', estado_anterior: 'Estado anterior',
   nombre_reportante: 'Sereno', sereno_id: 'ID sereno', token_sub: 'ID de sesión del sereno',
 };

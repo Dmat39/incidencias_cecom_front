@@ -4,8 +4,10 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useIncidencias } from '@/hooks/useIncidencias';
 import { useAuthStore } from '@/store/authStore';
+import { refrescarPronto } from '@/lib/refrescar';
 import { useSocket } from '@/hooks/useSocket';
 import { useEstadoIncidencias, useUnidades, useJurisdicciones, useSeveridades, useMedios, useTipoCasos, useTipoCasosByUnidad, useSubTipoCasos, useSubTipoCasosByTipo } from '@/hooks/useCatalogos';
+import { useAreas } from '@/hooks/useCasos';
 import EstadoBadge, { getEstadoDotColor } from '@/components/incidencias/EstadoBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,7 +36,7 @@ function SeveridadBadge({ descripcion }: { descripcion?: string }) {
   return <span className={cls}>{descripcion}</span>;
 }
 
-type DropdownFilters = Pick<FilterIncidenciaDto, 'situacionId' | 'unidadId' | 'jurisdiccionId' | 'severidadId' | 'medioId' | 'tipoCasoId' | 'subTipoCasoId' | 'fechaInicio' | 'fechaFin'>;
+type DropdownFilters = Pick<FilterIncidenciaDto, 'situacionId' | 'areaId' | 'unidadId' | 'jurisdiccionId' | 'severidadId' | 'medioId' | 'tipoCasoId' | 'subTipoCasoId' | 'fechaInicio' | 'fechaFin'>;
 
 import { useIncidenciasStore } from '@/store/incidenciasStore';
 import BarraHerramientas from '@/components/layout/BarraHerramientas';
@@ -56,7 +58,7 @@ function inicioDeMes() {
 const ddmm = (f?: string) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}` : '');
 
 const CLAVES_FILTRO: (keyof DropdownFilters)[] = [
-  'fechaInicio', 'fechaFin', 'unidadId', 'tipoCasoId', 'subTipoCasoId', 'situacionId', 'severidadId', 'medioId', 'jurisdiccionId',
+  'fechaInicio', 'fechaFin', 'areaId', 'unidadId', 'tipoCasoId', 'subTipoCasoId', 'situacionId', 'severidadId', 'medioId', 'jurisdiccionId',
 ];
 
 /** Etiqueta y campo de un filtro, con el borde verde cuando tiene valor. */
@@ -97,6 +99,7 @@ export default function IncidenciasPage() {
 
   const { data, isLoading, isFetching } = useIncidencias(filters);
   const { data: estados }        = useEstadoIncidencias();
+  const { data: areas }          = useAreas();
   const { data: unidades }       = useUnidades();
   const { data: jurisdicciones } = useJurisdicciones();
   const { data: severidades }    = useSeveridades();
@@ -111,10 +114,10 @@ export default function IncidenciasPage() {
   useSocket({
     'nueva-incidencia': (inc: Incidencia) => {
       toast.success(`🚨 Nueva incidencia: ${inc.codigoIncidencia}`, { duration: 6000 });
-      qc.invalidateQueries({ queryKey: ['incidencias'] });
+      refrescarPronto(qc, ['incidencias']);
     },
     'incidencia-actualizada': () => {
-      qc.invalidateQueries({ queryKey: ['incidencias'] });
+      refrescarPronto(qc, ['incidencias']);
     },
   });
 
@@ -150,6 +153,7 @@ export default function IncidenciasPage() {
     } else if (filters.fechaFin) {
       lista.push({ clave: 'fechaFin', texto: `Hasta ${ddmm(filters.fechaFin)}` });
     }
+    if (filters.areaId)         lista.push({ clave: 'areaId',         texto: `Área: ${nombre(areas, filters.areaId, (x) => x.nombre)}` });
     if (filters.unidadId)       lista.push({ clave: 'unidadId',       texto: `Unidad: ${nombre(unidades, filters.unidadId, (x) => x.descripcion)}` });
     if (filters.tipoCasoId)     lista.push({ clave: 'tipoCasoId',     texto: `Tipo: ${nombre(todosTipos, filters.tipoCasoId, (x) => x.descripcion)}` });
     if (filters.subTipoCasoId)  lista.push({ clave: 'subTipoCasoId',  texto: `Subtipo: ${nombre(todosSubtipos, filters.subTipoCasoId, (x) => x.descripcion)}` });
@@ -326,7 +330,7 @@ export default function IncidenciasPage() {
               {/* Estado y ubicación */}
               <section className="space-y-3 min-w-0 lg:pl-4">
                 <h3 className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 dark:text-gray-200">
-                  <MapPinned className="h-4 w-4 text-green-600" /> Estado, medio y ubicación
+                  <MapPinned className="h-4 w-4 text-green-600" /> Estado, área y ubicación
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <CampoFiltro label="Estado" activo={!!pending.situacionId}>
@@ -337,6 +341,16 @@ export default function IncidenciasPage() {
                       onChange={(v) => setPendingFilter('situacionId', v === 0 ? undefined : v)}
                       placeholder="Todos"
                       searchPlaceholder="Buscar estado..."
+                    />
+                  </CampoFiltro>
+                  <CampoFiltro label="Área" activo={!!pending.areaId}>
+                    <ComboboxSearch
+                      className={pending.areaId ? campoActivo : ''}
+                      options={[{ value: 0, label: 'Todas' }, ...(areas?.map((a) => ({ value: a.id, label: a.nombre })) ?? [])]}
+                      value={pending.areaId ?? 0}
+                      onChange={(v) => setPendingFilter('areaId', v === 0 ? undefined : v)}
+                      placeholder="Todas"
+                      searchPlaceholder="Buscar área..."
                     />
                   </CampoFiltro>
                   <CampoFiltro label="Severidad" activo={!!pending.severidadId}>

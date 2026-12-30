@@ -18,6 +18,8 @@ import { useCreateIncidencia } from '@/hooks/useIncidencias';
 import { useAuthStore } from '@/store/authStore';
 import { useAreas } from '@/hooks/useCasos';
 import { useTurno } from '@/hooks/useTurno';
+import { direccionDe, sinDireccion } from '@/lib/direccion';
+import { unidadesDe } from '@/lib/unidades';
 import {
   useUnidades, useTipoCasosByUnidad, useSubTipoCasosByTipo,
   useMedios, useOperadores, useTipoReportantes,
@@ -105,11 +107,12 @@ export default function NuevaIncidenciaPage() {
       panicAlertId:      searchParams.get('panicAlertId')     ? parseInt(searchParams.get('panicAlertId')!)     : undefined,
     };
   }, [searchParams]);
-  // Solo Serenazgo clasifica con unidad, tipo y subtipo. Un SOS derivado se registra en el área que lo recibió
+  // Un SOS derivado se registra en el área que lo recibió
   const { data: areas } = useAreas();
   const miArea = useAuthStore((s) => s.area);
   const areaDestino = searchParams?.get('area');
-  const usaTipos = (areaDestino ? areas?.find((a) => a.nombre === areaDestino) : areas?.find((a) => a.id === miArea?.id))?.usaTipos ?? true;
+  const area = areaDestino ? areas?.find((a) => a.nombre === areaDestino) : areas?.find((a) => a.id === miArea?.id);
+  const usaTipos = area?.usaTipos ?? true;
   const createMutation = useCreateIncidencia(prefill.panicAlertId);
   // Mientras se llena el formulario, la alerta sigue siendo de quien la abrió
   const alertaSos = prefill.panicAlertId ? { clase: 'sos' as const, id: prefill.panicAlertId } : undefined;
@@ -181,7 +184,8 @@ export default function NuevaIncidenciaPage() {
     return null;
   }
 
-  const { data: unidades }                                        = useUnidades();
+  const { data: todasUnidades }                                   = useUnidades();
+  const unidades = useMemo(() => unidadesDe(area, areas, todasUnidades), [area, areas, todasUnidades]);
   const { data: tiposCasoFiltrados, isLoading: loadingTipos }    = useTipoCasosByUnidad(selectedUnidad);
   const { data: subTiposFiltrados,  isLoading: loadingSubtipos } = useSubTipoCasosByTipo(selectedTipoCaso);
   const { data: medios }                                          = useMedios();
@@ -213,6 +217,14 @@ export default function NuevaIncidenciaPage() {
   const lat = watch('latitud');
   const lng = watch('longitud');
 
+  // Fiscalización y Transporte solo tienen la suya
+  const unidadUnica = unidades?.length === 1 ? unidades[0].id : undefined;
+  useEffect(() => {
+    if (!unidadUnica) return;
+    setValue('unidadId', unidadUnica);
+    setSelectedUnidad(unidadUnica);
+  }, [unidadUnica, setValue]);
+
   // Auto-rellenar nombreReportante cuando se encuentra en Gestionate
   useEffect(() => {
     if (!personalGestionate) return;
@@ -242,32 +254,15 @@ export default function NuevaIncidenciaPage() {
   useEffect(() => {
     if (direccionPrefillDone.current) return;
     if (!prefill.lat || !prefill.lng) return;
-    if (prefill.direccion) {
+    if (!sinDireccion(prefill.direccion)) {
       // Ya tenemos dirección del URL, no geocodificar
       direccionPrefillDone.current = true;
       return;
     }
     direccionPrefillDone.current = true;
     setGeocodingLoading(true);
-    fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${prefill.lat}&lon=${prefill.lng}&accept-language=es`,
-      { headers: { 'Accept-Language': 'es' } },
-    )
-      .then((r) => r.json())
-      .then((json) => {
-        const a = json.address ?? {};
-        const parts: string[] = [];
-        const road = a.road ?? a.pedestrian ?? a.footway ?? a.path ?? '';
-        if (road) parts.push(road);
-        if (a.house_number) parts.push(a.house_number);
-        const area = a.suburb ?? a.neighbourhood ?? a.quarter ?? a.city_district ?? '';
-        if (area) parts.push(area);
-        const city = a.city ?? a.town ?? a.village ?? a.municipality ?? '';
-        if (city && city !== area) parts.push(city);
-        const address = parts.join(', ') || json.display_name || '';
-        if (address) setValue('direccion', address);
-      })
-      .catch(() => {})
+    direccionDe(prefill.lat, prefill.lng)
+      .then((d) => { if (d) setValue('direccion', d); })
       .finally(() => setGeocodingLoading(false));
   }, [prefill.lat, prefill.lng, prefill.direccion]);
 
@@ -959,9 +954,12 @@ export default function NuevaIncidenciaPage() {
               )} />
             </Field>
 
-            <Field label="Estado inicial">
+            <Field label="Estado">
               <Controller name="situacionId" control={control} render={({ field }) => (
-                <Select onValueChange={(v) => field.onChange(Number(v))}>
+                <Select
+                  value={String(field.value ?? estados?.find((e) => e.descripcion === 'ATENDIDA')?.id ?? '')}
+                  onValueChange={(v) => v && field.onChange(Number(v))} // al cargar la lista avisa vacío
+                >
                   <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                   <SelectContent>
                     {estados?.map((e: CatalogoItem) => <SelectItem key={e.id} value={String(e.id)}>{e.descripcion}</SelectItem>)}
