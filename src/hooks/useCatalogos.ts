@@ -37,7 +37,7 @@ function useCatalogo(name: CatalogName) {
       const { data } = await api.get<ApiResponse<CatalogoItem[]>>(`/catalogos/${name}`);
       return data.data ?? [];
     },
-    staleTime: 0,
+    staleTime: 60_000, // cambian pocas veces, y al editarlos se vuelven a pedir
   });
 }
 

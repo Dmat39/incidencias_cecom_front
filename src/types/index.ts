@@ -113,8 +113,10 @@ export interface Area {
   id: number;
   codigo: string;
   nombre: string;
-  /** Clasifica con unidad, tipo y subtipo (solo Serenazgo) */
+  /** Clasifica con tipo y subtipo */
   usaTipos: boolean;
+  /** Unidad con la que se registran sus incidencias */
+  unidadId?: number | null;
 }
 
 export interface Usuario {
@@ -271,6 +273,7 @@ export interface FilterIncidenciaDto {
   fechaInicio?: string;
   fechaFin?: string;
   situacionId?: number;
+  areaId?: number;
   unidadId?: number;
   jurisdiccionId?: number;
   severidadId?: number;

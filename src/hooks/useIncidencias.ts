@@ -41,20 +41,30 @@ export function useIncidencia(id: number) {
   });
 }
 
+/** Lo que se elige con un clic en el panel general */
+export interface FiltrosPanel {
+  areaId?: number;
+  situacionId?: number;
+  severidadId?: number;
+  turno?: 'mañana' | 'tarde' | 'noche';
+}
+
 export function useIncidenciasStats(
   fechaInicio?: string,
   fechaFin?: string,
   tipoCasoIds?: number[],
   subTipoCasoIds?: number[],
+  panel: FiltrosPanel = {},
 ) {
   return useQuery({
-    queryKey: [...KEYS.stats(), fechaInicio, fechaFin, tipoCasoIds, subTipoCasoIds],
+    queryKey: [...KEYS.stats(), fechaInicio, fechaFin, tipoCasoIds, subTipoCasoIds, panel],
     queryFn: async () => {
       const params: Record<string, string> = {};
       if (fechaInicio)              params.fechaInicio   = fechaInicio;
       if (fechaFin)                 params.fechaFin      = fechaFin;
       if (tipoCasoIds?.length)      params.tipoCasoIds   = tipoCasoIds.join(',');
       if (subTipoCasoIds?.length)   params.subTipoCasoIds = subTipoCasoIds.join(',');
+      for (const [k, v] of Object.entries(panel)) if (v) params[k] = String(v);
       const { data } = await api.get<ApiResponse<any>>('/incidencias/stats', { params });
       return data.data;
     },
