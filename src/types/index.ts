@@ -130,6 +130,8 @@ export interface Usuario {
   habilitado?: boolean;
   /** Sin DNI: cuenta anterior a Gestionate, falta vincularla */
   dni?: string | null;
+  /** Gerentes y subgerentes que no están en Gestionate: entran sin DNI */
+  cargoAutoridad?: string | null;
   personal?: { estado: string; cargo: string; subgerencia: string } | null;
   roles?: { rol: { id: number; nombre: string } }[];
   enLinea?: boolean;
@@ -139,6 +141,7 @@ export interface Usuario {
 
 export interface CreateUsuarioDto {
   dni?: string;
+  cargoAutoridad?: string | null;
   username: string;
   email: string;
   password: string;

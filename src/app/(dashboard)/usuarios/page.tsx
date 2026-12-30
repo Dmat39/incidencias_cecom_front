@@ -89,6 +89,8 @@ function EstadoCuenta({ u }: { u: Usuario }) {
       ? ['Deshabilitada', 'Un administrador deshabilitó la cuenta', 'bg-gray-100 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400']
       : u.dni && u.personal?.estado !== 'ACTIVO'
         ? ['De baja', 'No puede ingresar: no está activo en Gestionate', 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400']
+        : !u.dni && u.cargoAutoridad
+          ? ['Autoridad', `Puede ingresar: ${u.cargoAutoridad}, sin Gestionate`, 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400']
         : !u.dni && u.username !== 'admin'
           ? ['Sin vincular', 'No puede ingresar: edita la cuenta y busca su DNI', 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400']
           : ['Activo', u.dni ? 'Puede ingresar' : 'Cuenta de emergencia: entra sin estar en Gestionate', 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'];
@@ -139,6 +141,8 @@ function UsuariosCecom() {
   const [dni, setDni]               = useState('');
   const { personal: persona, loading: searching, error: dniError, buscarPorDni, limpiar: limpiarPersona } = useGestionate();
   const [showPassword, setShowPassword] = useState(false);
+  // Gerentes y subgerentes que no están en Gestionate: cargo en lugar de DNI
+  const [autoridad, setAutoridad]       = useState(false);
 
   // Debounce búsqueda → resetea a página 1
   useEffect(() => {
@@ -190,6 +194,7 @@ function UsuariosCecom() {
     setDni('');
     limpiarPersona();
     setShowPassword(false);
+    setAutoridad(false);
     setOpen(true);
   }
 
@@ -201,12 +206,14 @@ function UsuariosCecom() {
       password:  '',
       nombres:   u.nombres   || '',
       apellidos: u.apellidos || '',
+      cargoAutoridad: u.cargoAutoridad || '',
       areaId:    u.areaId,
       habilitado: u.habilitado !== false,
       roles: u.roles?.map((r) => r.rol.nombre).filter(Boolean) || [],
     });
     setDni('');
     limpiarPersona();
+    setAutoridad(!u.dni && !!u.cargoAutoridad);
     setOpen(true);
   }
 
@@ -246,16 +253,42 @@ function UsuariosCecom() {
     if (!editing) setForm(EMPTY);
   }
 
+  function cambiarTipo(esAutoridad: boolean) {
+    setAutoridad(esAutoridad);
+    setDni('');
+    limpiarPersona();
+    setShowPassword(esAutoridad);
+    if (!editing) setForm(EMPTY);
+  }
+
+  /** Con el nombre completo, propone usuario, correo y contraseña; se pueden corregir. */
+  function proponerAcceso() {
+    if (editing) return;
+    setForm((f) => {
+      const nombres = f.nombres?.trim();
+      const [paterno = '', ...resto] = (f.apellidos ?? '').trim().split(/\s+/);
+      if (!nombres || !paterno) return f;
+      return {
+        ...f,
+        username: f.username || generateUsername(nombres, paterno, resto.join(' ')).replace(/\.$/, ''),
+        email:    f.email    || generateEmail(nombres, paterno),
+        password: f.password || generatePassword(nombres, paterno),
+      };
+    });
+  }
+
+  const faltaAutoridad = autoridad && !(form.cargoAutoridad?.trim() && form.nombres?.trim() && form.apellidos?.trim() && form.username && form.email);
+
   async function handleSubmit() {
     try {
       if (editing) {
-        const { password, ...rest } = form;
-        await updateMutation.mutateAsync({ id: editing.id, ...rest, ...(persona ? { dni: persona.dni } : {}), ...(password ? { password } : {}) });
+        const { password, cargoAutoridad, ...rest } = form;
+        await updateMutation.mutateAsync({ id: editing.id, ...rest, ...(editing.dni || !esAdmin ? {} : { cargoAutoridad: autoridad ? cargoAutoridad : null }), ...(persona ? { dni: persona.dni } : {}), ...(password ? { password } : {}) });
         toast.success('Usuario actualizado');
       } else {
-        // El backend toma los nombres de Gestionate
+        // Con DNI, el backend toma los nombres de Gestionate
         const { nombres, apellidos, ...dto } = form;
-        await createMutation.mutateAsync(dto);
+        await createMutation.mutateAsync(autoridad ? form : dto);
         toast.success('Usuario creado');
       }
       setOpen(false);
@@ -449,8 +482,44 @@ function UsuariosCecom() {
               </p>
             )}
 
+            {/* Con DNI, o autoridad que no está en Gestionate */}
+            {esAdmin && !editing?.dni && editing?.username !== 'admin' && (
+              <div role="radiogroup" aria-label="Tipo de cuenta" className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 dark:bg-gray-800 p-1">
+                {[{ valor: false, texto: 'Personal (DNI)' }, { valor: true, texto: 'Autoridad (sin DNI)' }].map((t) => (
+                  <button
+                    key={t.texto}
+                    type="button"
+                    role="radio"
+                    aria-checked={autoridad === t.valor}
+                    onClick={() => autoridad !== t.valor && cambiarTipo(t.valor)}
+                    className={`h-8 rounded-md text-sm font-medium transition-colors ${
+                      autoridad === t.valor
+                        ? 'bg-white dark:bg-gray-700 text-green-700 dark:text-green-400 shadow-sm'
+                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    {t.texto}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {autoridad && (
+              <div className="space-y-1">
+                <Label htmlFor="usuario-cargo">Cargo <span className="text-red-500">*</span></Label>
+                <Input
+                  id="usuario-cargo"
+                  value={form.cargoAutoridad || ''}
+                  maxLength={120}
+                  readOnly={!esAdmin}
+                  placeholder="Ej.: Subgerente de Serenazgo"
+                  onChange={(e) => setForm((f) => ({ ...f, cargoAutoridad: e.target.value }))}
+                />
+              </div>
+            )}
+
             {/* Crear cuenta, o vincular una sin DNI */}
-            {(!editing || (!editing.dni && esAdmin)) && (
+            {!autoridad && (!editing || (!editing.dni && esAdmin)) && (
               <div className="space-y-1">
                 <Label htmlFor="usuario-dni">{editing ? 'Vincular con Gestionate (DNI)' : <>DNI <span className="text-red-500">*</span></>}</Label>
                 <div className="flex gap-2">
@@ -525,9 +594,19 @@ function UsuariosCecom() {
               </>
             )}
 
-            {/* Campos editables (solo edición) */}
-            {editing && (
+            {/* Campos editables: al editar, o al crear una autoridad */}
+            {(editing || autoridad) && (
               <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>Nombres</Label>
+                    <Input id="usuario-nombres" value={form.nombres || ''} readOnly={!!editing?.dni} className={editing?.dni ? readonlyInputClass : ''} onBlur={proponerAcceso} onChange={(e) => setForm((f) => ({ ...f, nombres: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Apellidos</Label>
+                    <Input id="usuario-apellidos" value={form.apellidos || ''} readOnly={!!editing?.dni} className={editing?.dni ? readonlyInputClass : ''} onBlur={proponerAcceso} onChange={(e) => setForm((f) => ({ ...f, apellidos: e.target.value }))} />
+                  </div>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label>Usuario</Label>
@@ -538,25 +617,15 @@ function UsuariosCecom() {
                     <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label>Nombres</Label>
-                    <Input value={form.nombres || ''} readOnly={!!editing.dni} className={editing.dni ? readonlyInputClass : ''} onChange={(e) => setForm((f) => ({ ...f, nombres: e.target.value }))} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Apellidos</Label>
-                    <Input value={form.apellidos || ''} readOnly={!!editing.dni} className={editing.dni ? readonlyInputClass : ''} onChange={(e) => setForm((f) => ({ ...f, apellidos: e.target.value }))} />
-                  </div>
-                </div>
                 <div className="space-y-1">
-                  <Label>Nueva contraseña (opcional)</Label>
-                  <Input type="password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
+                  <Label>{editing ? 'Nueva contraseña (opcional)' : 'Contraseña'}</Label>
+                  <Input type={editing ? 'password' : 'text'} value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
                 </div>
               </>
             )}
 
             {/* Área: define qué incidencias ve */}
-            {(editing || persona) && esAdmin && (
+            {(editing || persona || autoridad) && esAdmin && (
               <div className="space-y-1">
                 <Label htmlFor="usuario-area">Área</Label>
                 <select
@@ -574,7 +643,7 @@ function UsuariosCecom() {
             )}
 
             {/* Roles */}
-            {(editing || persona) && (
+            {(editing || persona || autoridad) && (
               <div className="space-y-2">
                 <Label>Rol <span className="text-red-500">*</span></Label>
                 {editing?.id === miId && (
@@ -618,7 +687,7 @@ function UsuariosCecom() {
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
             <Button
               onClick={handleSubmit}
-              disabled={isSaving || (!editing && !persona) || !form.roles?.length}
+              disabled={isSaving || (!editing && !persona && !autoridad) || faltaAutoridad || (autoridad && !editing && form.password.length < 6) || !form.roles?.length}
               className="bg-green-600 hover:bg-green-700 disabled:opacity-50"
             >
               {isSaving ? 'Guardando...' : editing ? 'Actualizar' : 'Crear'}
