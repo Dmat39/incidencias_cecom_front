@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -268,12 +268,14 @@ function makeRadioIcon(zoom: number, hexacolor?: string) {
 interface Props {
   lat: number;
   lng: number;
+  /** Qué es el punto rojo; se lee sobre el mapa */
+  etiqueta: string;
   camaras?: CamaraCercana[];
   radios?: RadioCercana[];
   bodycams?: BodycamCercana[];
 }
 
-export default function AlertaMapView({ lat, lng, camaras = [], radios = [], bodycams = [] }: Props) {
+export default function AlertaMapView({ lat, lng, etiqueta, camaras = [], radios = [], bodycams = [] }: Props) {
   const [zoom, setZoom] = useState(17);
 
   return (
@@ -291,7 +293,9 @@ export default function AlertaMapView({ lat, lng, camaras = [], radios = [], bod
       <ZoomTracker onZoom={setZoom} />
 
       {/* Marcador de la alerta */}
-      <Marker position={[lat, lng]} icon={makePanicIcon(zoom)} />
+      <Marker position={[lat, lng]} icon={makePanicIcon(zoom)}>
+        <Tooltip permanent direction="top" offset={[0, -14]}><strong>{etiqueta}</strong></Tooltip>
+      </Marker>
 
       {/* Marcadores de radios GPS */}
       {radios.map((radio) => {

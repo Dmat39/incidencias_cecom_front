@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { useCalle } from '@/hooks/useCalle';
+import { sinDireccion } from '@/lib/direccion';
 import { Check, Clock, Copy, MapPin, Phone, User, X, type LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
@@ -37,7 +39,7 @@ export function PhoneDisplay({ phone }: { phone: string }) {
 
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className="text-green-600 dark:text-green-400 font-semibold">{phone}</span>
+      <span className="text-lg font-bold tabular-nums text-green-600 dark:text-green-400">{phone}</span>
       <button
         onClick={handleCopy}
         title="Copiar número"
@@ -58,18 +60,21 @@ interface MarcoProps {
   aviso?: ReactNode;
   /** Qué pasó: foto o mapa y descripción */
   izquierda: ReactNode;
-  /** Quién, dónde y qué hacer */
+  /** Quién y dónde */
   derecha: ReactNode;
+  /** Segundo paso, a solas: mientras se ve, el caso se oculta sin perder lo escrito */
+  formulario?: ReactNode;
+  enFormulario?: boolean;
   /** Botones, siempre a la vista */
   pie?: ReactNode;
   onClose: () => void;
 }
 
 /** Ventana de un caso, sea SOS o reporte: se entiende sin bajar la pantalla. */
-export default function MarcoCaso({ icono: Icono, color, titulo, detalle, estado, aviso, izquierda, derecha, pie, onClose }: MarcoProps) {
+export default function MarcoCaso({ icono: Icono, color, titulo, detalle, estado, aviso, izquierda, derecha, formulario, enFormulario = false, pie, onClose }: MarcoProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={titulo}>
-      <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-900">
+      <div className={cn('flex max-h-[94vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-900', enFormulario ? 'max-w-2xl' : 'max-w-5xl')}>
         <header className={cn('flex items-center gap-3 border-b border-gray-200 px-5 py-3 dark:border-gray-700', color.fondo)}>
           <Icono className={cn('h-7 w-7 shrink-0', color.texto)} />
           <div className="min-w-0 flex-1">
@@ -82,25 +87,29 @@ export default function MarcoCaso({ icono: Icono, color, titulo, detalle, estado
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-          {aviso}
-          <div className="grid gap-5 lg:grid-cols-2">
-            <div className="min-w-0 space-y-4">{izquierda}</div>
-            <div className="min-w-0 space-y-4">{derecha}</div>
+        {aviso && <div className="space-y-2 px-6 pt-5 empty:hidden">{aviso}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          <div className={cn('grid gap-8 lg:grid-cols-[1.25fr_1fr]', enFormulario && 'hidden')}>
+            <div className="min-w-0 space-y-5">{izquierda}</div>
+            <div className="min-w-0 space-y-6">{derecha}</div>
           </div>
+          {formulario && <div className={cn(!enFormulario && 'hidden')}>{formulario}</div>}
         </div>
 
-        {pie && <footer className="flex flex-wrap items-center gap-2 border-t border-gray-200 bg-gray-50 px-5 py-3 dark:border-gray-700 dark:bg-gray-950/40">{pie}</footer>}
+        {pie && <footer className="flex flex-wrap items-center gap-2 border-t border-gray-200 bg-white px-6 py-4 dark:border-gray-700 dark:bg-gray-900">{pie}</footer>}
       </div>
     </div>
   );
 }
 
-function Dato({ icono: Icono, children }: { icono: LucideIcon; children: ReactNode }) {
+function Dato({ icono: Icono, titulo, children }: { icono: LucideIcon; titulo: string; children: ReactNode }) {
   return (
     <div className="flex items-start gap-3">
       <Icono className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
-      <div className="min-w-0 flex-1 break-words">{children}</div>
+      <div className="min-w-0 flex-1 break-words">
+        <p className="mb-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">{titulo}</p>
+        {children}
+      </div>
     </div>
   );
 }
@@ -116,45 +125,51 @@ interface DatosProps {
   ocurrido?: string | null;
   direccion?: string | null;
   jurisdiccion?: string | null;
-  mapa: string | null;
+  /** De dónde se envió; sin él, llegó sin ubicación */
+  punto: { lat: number; lng: number } | null;
   /** Quién lo atendió y por qué se cerró */
   notas?: ReactNode;
 }
 
 /** Quién, cuándo y dónde. */
-export function DatosCaso({ nombre, dni, telefono, area, fecha, ocurrido, direccion, jurisdiccion, mapa, notas }: DatosProps) {
+export function DatosCaso({ nombre, dni, telefono, area, fecha, ocurrido, direccion, jurisdiccion, punto, notas }: DatosProps) {
+  const soloPunto = sinDireccion(direccion);
+  const calle = useCalle(punto, soloPunto);
+  const lugar = !soloPunto ? direccion : !punto ? 'Llegó sin ubicación'
+    : calle.data ? `Cerca de ${calle.data}` : calle.isFetching ? 'Buscando la calle…' : 'Solo se tiene el punto del mapa';
   const tenue = 'text-xs text-gray-500 dark:text-gray-400';
   return (
-    <div className="space-y-3 rounded-xl bg-gray-50 p-4 text-sm text-gray-800 dark:bg-gray-800 dark:text-gray-100">
-      <Dato icono={User}>
-        <p className="font-semibold">{nombre}<OrigenBadge area={area} /></p>
+    <div className="space-y-5 text-sm text-gray-800 dark:text-gray-100">
+      <Dato icono={User} titulo="Quién reporta">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">{nombre}<OrigenBadge area={area} /></p>
         {dni && <p className={tenue}>DNI {dni}</p>}
       </Dato>
-      {telefono && <Dato icono={Phone}><PhoneDisplay phone={telefono} /></Dato>}
+      {telefono && <Dato icono={Phone} titulo="Teléfono"><PhoneDisplay phone={telefono} /></Dato>}
       {fecha && (
-        <Dato icono={Clock}>
+        <Dato icono={Clock} titulo="Cuándo lo envió">
           <p><strong className="font-semibold">{hace(fecha)}</strong> <span className={tenue}>{formatFecha(fecha)}</span></p>
           {ocurrido && <p className={tenue}>Ocurrió {formatFecha(ocurrido)}</p>}
         </Dato>
       )}
-      <Dato icono={MapPin}>
-        <p>{direccion || 'Ubicación por GPS'}</p>
+      <Dato icono={MapPin} titulo="Dónde es">
+        <p className="font-semibold">{lugar}</p>
         <p className={tenue}>
-          {jurisdiccion}
-          {jurisdiccion && mapa && ' · '}
-          {mapa && <a href={mapa} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-600 hover:underline dark:text-blue-400">Ver en Google Maps</a>}
+          {jurisdiccion && `Jurisdicción ${jurisdiccion}`}
+          {jurisdiccion && punto && ' · '}
+          {punto && <a href={`https://www.google.com/maps?q=${punto.lat},${punto.lng}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-600 hover:underline dark:text-blue-400">Ver en Google Maps</a>}
         </p>
       </Dato>
-      {notas}
+      {notas && <div className="space-y-1 text-gray-600 empty:hidden dark:text-gray-300">{notas}</div>}
     </div>
   );
 }
 
 const TONOS = {
   verde: 'bg-green-600 hover:bg-green-700 text-white',
-  azul: 'bg-blue-600 hover:bg-blue-700 text-white',
+  azul: 'border border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-900/20',
   neutro: 'border border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800',
-  rojo: 'border border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-900/20',
+  discreto: 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800',
+  rojo: 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20',
 } as const;
 
 export function BotonCaso({ icono: Icono, tono = 'neutro', disabled, onClick, children }: {

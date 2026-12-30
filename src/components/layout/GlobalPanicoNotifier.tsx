@@ -11,6 +11,7 @@ import { usePorValidar } from '@/hooks/usePorValidar';
 import type { CategoriaReporte } from '@/hooks/useReportesApp';
 import { useSocket } from '@/hooks/useSocket';
 import { comprobarSonido, permitirSonido, sonando, sonar, useAvisos, type AvisoCaso } from '@/lib/alarma';
+import { refrescarPronto } from '@/lib/refrescar';
 import { ajenoDe, anotarTurno, cargarTurnos, claveCaso, perderTurno, useTurnos } from '@/lib/turnos';
 import { useAuthStore } from '@/store/authStore';
 
@@ -152,11 +153,7 @@ export default function GlobalPanicoNotifier() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendientes, dataUpdatedAt, turnosCargados]);
 
-  const actualizar = () => {
-    qc.invalidateQueries({ queryKey: ['panico', 'por-validar'] });
-    qc.invalidateQueries({ queryKey: ['panico', 'historial'] });
-    qc.invalidateQueries({ queryKey: ['panico', 'caso'] });
-  };
+  const actualizar = () => refrescarPronto(qc, ['panico', 'por-validar'], ['panico', 'historial'], ['panico', 'caso'], ['panico', 'stats']);
 
   useSocket({
     'reporte-app-actualizado': ({ reporteId, estado }: { reporteId?: number; estado?: string }) => {
@@ -188,7 +185,6 @@ export default function GlobalPanicoNotifier() {
     },
     'alerta-panico-nueva': ({ alertaId }: { alertaId: number }) => {
       actualizar();
-      qc.invalidateQueries({ queryKey: ['panico', 'stats'] });
       avisarSos(alertaId);
     },
     'caso-derivado': ({ clase, id, titulo, urgente, area, motivo, por }: Derivado) => {

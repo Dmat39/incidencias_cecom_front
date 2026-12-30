@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   useVecinosApp,
   useBloqueoHistorial,
@@ -13,7 +13,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Users, Lock, ShieldCheck, AlertTriangle,
-  X, Loader2, RotateCcw, History, KeyRound,
+  X, Loader2, RotateCcw, History, KeyRound, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import BarraHerramientas from '@/components/layout/BarraHerramientas';
@@ -296,7 +296,6 @@ type FiltroEstado = 'TODOS' | 'ACTIVO' | 'BLOQUEADO' | 'SUSPENDIDO';
 
 /** Cuentas de la app Alerta SJL. */
 export default function VecinosApp() {
-  const { data: vecinos = [], isLoading } = useVecinosApp();
   const desbloquear = useDesbloquearUsuario();
   const bloquear    = useBloquearUsuarioPanico();
 
@@ -308,18 +307,17 @@ export default function VecinosApp() {
 
   const [buscar, setBuscar]                   = useState('');
 
-  const palabras = buscar.trim().toLowerCase().split(/\s+/);
-  const filtrados = vecinos.filter((v) => {
-    const texto = `${v.nombres} ${v.apellidos} ${v.dni}`.toLowerCase();
-    return (filtro === 'TODOS' || v.estado === filtro) && palabras.every((p) => texto.includes(p));
-  });
+  const [texto, setTexto]                     = useState('');
+  const [page, setPage]                       = useState(1);
+  useEffect(() => {
+    const reloj = setTimeout(() => { setTexto(buscar.trim()); setPage(1); }, 400);
+    return () => clearTimeout(reloj);
+  }, [buscar]);
 
-  const totales = {
-    activos:    vecinos.filter((v) => v.estado === 'ACTIVO').length,
-    bloqueados: vecinos.filter((v) => v.estado === 'BLOQUEADO').length,
-    suspendidos: vecinos.filter((v) => v.estado === 'SUSPENDIDO').length,
-    conFalsas:  vecinos.filter((v) => v.contadorFalsas > 0).length,
-  };
+  const { data: pagina, isLoading } = useVecinosApp({ page, buscar: texto || undefined, estado: filtro === 'TODOS' ? undefined : filtro });
+  const filtrados = pagina?.data ?? [];
+  const { ACTIVO: activos = 0, BLOQUEADO: bloqueados = 0, SUSPENDIDO: suspendidos = 0, conFalsas = 0 } = pagina?.resumen ?? {};
+  const totales = { activos, bloqueados, suspendidos, conFalsas };
 
   function extractMsg(e: any, fallback: string): string {
     const raw = e?.response?.data?.message;
@@ -383,7 +381,7 @@ export default function VecinosApp() {
         {(['TODOS', 'ACTIVO', 'BLOQUEADO', 'SUSPENDIDO'] as FiltroEstado[]).map((f) => (
           <button
             key={f}
-            onClick={() => setFiltro(f)}
+            onClick={() => { setFiltro(f); setPage(1); }}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               filtro === f
                 ? 'bg-green-600 text-white'
@@ -527,11 +525,22 @@ export default function VecinosApp() {
           </table>
         </div>
 
-        {!isLoading && filtrados.length > 0 && (
-          <div className="px-4 py-3 border-t border-gray-100 dark:border-gray-800">
+        {!!pagina?.total && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-800">
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              {filtrados.length} vecino{filtrados.length !== 1 ? 's' : ''} · {vecinos.length} total registrados
+              {pagina.total} vecino{pagina.total !== 1 ? 's' : ''} · {activos + bloqueados + suspendidos} total registrados
+              {pagina.totalPages > 1 && ` · Página ${pagina.page} de ${pagina.totalPages}`}
             </p>
+            {pagina.totalPages > 1 && (
+              <div className="flex gap-1">
+                <button aria-label="Página anterior" onClick={() => setPage((p) => p - 1)} disabled={page === 1} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30">
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button aria-label="Página siguiente" onClick={() => setPage((p) => p + 1)} disabled={page >= pagina.totalPages} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30">
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

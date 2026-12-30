@@ -10,7 +10,7 @@ export const CATEGORIAS: Record<CategoriaReporte, {
   label: string;
   descripcion: string;
   icono: LucideIcon;
-  color: { borde: string; fondo: string; texto: string; activo: string; chip: string };
+  color: { borde: string; fondo: string; texto: string; activo: string };
 }> = {
   emergencia: {
     label: 'Emergencias',
@@ -18,7 +18,7 @@ export const CATEGORIAS: Record<CategoriaReporte, {
     icono: ShieldAlert,
     color: {
       borde: 'border-red-200 dark:border-red-900', fondo: 'bg-red-50 dark:bg-red-950/30', texto: 'text-red-600 dark:text-red-400',
-      activo: 'ring-2 ring-red-500 border-red-400', chip: 'bg-red-600 border-red-600 text-white',
+      activo: 'ring-2 ring-red-500 border-red-400',
     },
   },
   incidente: {
@@ -27,7 +27,7 @@ export const CATEGORIAS: Record<CategoriaReporte, {
     icono: AlertTriangle,
     color: {
       borde: 'border-orange-200 dark:border-orange-900', fondo: 'bg-orange-50 dark:bg-orange-950/30', texto: 'text-orange-600 dark:text-orange-400',
-      activo: 'ring-2 ring-orange-500 border-orange-400', chip: 'bg-orange-500 border-orange-500 text-white',
+      activo: 'ring-2 ring-orange-500 border-orange-400',
     },
   },
   otros: {
@@ -36,7 +36,7 @@ export const CATEGORIAS: Record<CategoriaReporte, {
     icono: Leaf,
     color: {
       borde: 'border-green-200 dark:border-green-900', fondo: 'bg-green-50 dark:bg-green-950/30', texto: 'text-green-700 dark:text-green-400',
-      activo: 'ring-2 ring-green-600 border-green-500', chip: 'bg-green-600 border-green-600 text-white',
+      activo: 'ring-2 ring-green-600 border-green-500',
     },
   },
 };

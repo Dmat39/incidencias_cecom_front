@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { useArchivo } from './useArchivo';
-import type { PanicoAlerta } from './usePanicoAlertas';
+import type { PanicoAlerta, VecinoApp } from './usePanicoAlertas';
 
 export type EstadoReporte = 'RECIBIDO' | 'EN_ATENCION' | 'ATENDIDO' | 'CERRADO';
 export type CategoriaReporte = 'emergencia' | 'incidente' | 'otros';
@@ -35,7 +35,7 @@ export interface ReporteApp {
   motivoCierre?: string | null;
   /** Área a la que se derivó */
   derivadaA?: string | null;
-  user: { id: number; nombres: string; apellidos: string; dni: string; telefono: string };
+  user: { id: number; nombres: string; apellidos: string; dni: string; telefono: string; estado?: VecinoApp['estado'] };
   archivos: ArchivoReporte[];
   jurisdiccion: { id: number; nombre: string } | null;
   incidenciaCecom: { id: number; codigoIncidencia: string } | null;
@@ -43,12 +43,16 @@ export interface ReporteApp {
 
 export interface FiltrosHistorial {
   page: number;
-  fecha?: string;
   registro?: Registro;
   /** Vecinos o el área municipal que reporta */
   origen?: string;
   categoria?: CategoriaReporte;
   subtipo?: string;
+  /** Con lo que se llega desde el panel general */
+  desde?: string;
+  hasta?: string;
+  zona?: string;
+  derivados?: '1';
 }
 
 /** Qué pasó con lo que llegó: sigue abierto, está en Registro general, se atendió sin código o se descartó. */
@@ -113,6 +117,10 @@ export interface Validacion {
   subTipoCasoId?: number;
   severidadId: number;
   areaId?: number;
+  unidadId?: number;
+  direccion: string;
+  /** Solo si el validador corrigió el texto que llegó */
+  descripcion?: string;
 }
 
 /** Valida el reporte: genera el código y lo pasa a Registro general. */

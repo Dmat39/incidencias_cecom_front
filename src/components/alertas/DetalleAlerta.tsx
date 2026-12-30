@@ -246,9 +246,6 @@ export default function DetalleAlerta({ alerta, soloVer, aviso, onClose }: Detal
 
   const bloquear = useBloquearUsuarioPanico();
 
-  const mapsUrl  = alerta.latitud && alerta.longitud
-    ? `https://www.google.com/maps?q=${alerta.latitud},${alerta.longitud}`
-    : null;
   const tieneGps = !!(alerta.latitud && alerta.longitud);
 
   async function accion(estado: 'FINALIZADA' | 'FALSA', motivo?: string) {
@@ -308,23 +305,19 @@ export default function DetalleAlerta({ alerta, soloVer, aviso, onClose }: Detal
             {tieneGps ? (
               <div className="space-y-2">
                 <div className="isolate h-96 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-                  <AlertaMapView lat={alerta.latitud!} lng={alerta.longitud!} camaras={camaras} radios={radios} bodycams={bodycams} />
+                  <AlertaMapView lat={alerta.latitud!} lng={alerta.longitud!} etiqueta="Pidió ayuda aquí" camaras={camaras} radios={radios} bodycams={bodycams} />
                 </div>
                 {/* Leyenda */}
                 <div className="flex items-center flex-wrap gap-x-4 gap-y-1 px-1">
-                  <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500">
-                    <span className="inline-block w-3 h-3 rounded-full bg-red-500" />
-                    Alerta
-                  </span>
                   {camarasCargando
-                    ? <span className="text-[10px] text-gray-400 animate-pulse">Buscando cámaras...</span>
+                    ? <span className="text-xs text-gray-400 animate-pulse">Buscando cámaras...</span>
                     : camaras.length > 0 && (
                       <>
-                        <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500">
+                        <span className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
                           <span className="inline-block w-3 h-3 rounded bg-blue-500" />
                           Municipal ({camaras.filter(c => c.tipo === 'municipal').length})
                         </span>
-                        <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500">
+                        <span className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
                           <span className="inline-block w-3 h-3 rounded bg-purple-500" />
                           Vecinal ({camaras.filter(c => c.tipo === 'vecinal').length})
                         </span>
@@ -332,18 +325,18 @@ export default function DetalleAlerta({ alerta, soloVer, aviso, onClose }: Detal
                     )
                   }
                   {radiosCargando
-                    ? <span className="text-[10px] text-gray-400 animate-pulse">Buscando radios...</span>
+                    ? <span className="text-xs text-gray-400 animate-pulse">Buscando radios...</span>
                     : radios.length > 0 && (
-                      <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500">
+                      <span className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
                         <span className="inline-block w-3 h-3 rounded bg-green-500" />
                         Radios ({radios.length})
                       </span>
                     )
                   }
                   {bodycamsCargando
-                    ? <span className="text-[10px] text-gray-400 animate-pulse">Buscando bodycams...</span>
+                    ? <span className="text-xs text-gray-400 animate-pulse">Buscando bodycams...</span>
                     : bodycams.length > 0 && (
-                      <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500">
+                      <span className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
                         <span className="inline-block w-3 h-3 rounded bg-orange-500" />
                         Bodycams ({bodycams.length})
                       </span>
@@ -363,7 +356,7 @@ export default function DetalleAlerta({ alerta, soloVer, aviso, onClose }: Detal
               fecha={alerta.registradoEn}
               direccion={alerta.direccion}
               jurisdiccion={alerta.jurisdiccion?.nombre}
-              mapa={mapsUrl}
+              punto={tieneGps ? { lat: alerta.latitud!, lng: alerta.longitud! } : null}
               notas={
                 <>
                   {alerta.motivoCierre && <p className="text-xs">Cerrada sin código: <strong>{alerta.motivoCierre}</strong></p>}
@@ -374,29 +367,22 @@ export default function DetalleAlerta({ alerta, soloVer, aviso, onClose }: Detal
               }
             />
             <HistoriaDerivaciones caso={{ clase: 'sos', id: panicAlertId }} />
-            {!incidenciaCecom && puedeValidar && (
-              <button
-                onClick={() => setMostrarConfirmCrear(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 py-3 text-sm font-semibold text-white transition-colors hover:bg-green-700"
-              >
-                <FilePlus className="h-4 w-4" /> Crear incidencia
-              </button>
-            )}
           </>
         }
         pie={(acciones.length > 0 || incidenciaCecom) && (
           <>
             <Derivar caso={{ clase: 'sos', id: panicAlertId }} soloVer={soloVer} onCambioDeArea={onClose} />
             {puedeCerrar && (
-              <BotonCaso icono={CheckCircle} disabled={cambiar.isPending} onClick={() => (incidenciaCecom ? accion('FINALIZADA') : setCerrarSinCodigo('FINALIZADA'))}>
+              <BotonCaso icono={CheckCircle} tono="discreto" disabled={cambiar.isPending} onClick={() => (incidenciaCecom ? accion('FINALIZADA') : setCerrarSinCodigo('FINALIZADA'))}>
                 {incidenciaCecom ? 'Finalizar' : 'Atendida sin código'}
               </BotonCaso>
             )}
             {puedeCerrar && (
-              <BotonCaso icono={XCircle} disabled={cambiar.isPending} onClick={() => (incidenciaCecom ? accion('FALSA') : setCerrarSinCodigo('FALSA'))}>Falsa alarma</BotonCaso>
+              <BotonCaso icono={XCircle} tono="discreto" disabled={cambiar.isPending} onClick={() => (incidenciaCecom ? accion('FALSA') : setCerrarSinCodigo('FALSA'))}>Falsa alarma</BotonCaso>
             )}
             <span className="ml-auto flex flex-wrap gap-2">
               {dni && puedeValidar && <BotonCaso icono={Lock} tono="rojo" onClick={() => setMostrarBloqueo(true)}>Bloquear usuario</BotonCaso>}
+              {!incidenciaCecom && puedeValidar && <BotonCaso icono={FilePlus} tono="verde" onClick={() => setMostrarConfirmCrear(true)}>Crear incidencia</BotonCaso>}
               {incidenciaCecom && (
                 <BotonCaso icono={FileCheck} tono="verde" onClick={() => router.push(`/incidencias/${incidenciaCecom.id}`)}>
                   Ver incidencia {incidenciaCecom.codigoIncidencia}
