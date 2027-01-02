@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 
 export type EstadoApp = 'RECIBIDA' | 'ATENDIENDO' | 'FINALIZADA' | 'FALSA';
@@ -14,43 +14,38 @@ export interface PanicoAlerta {
   registradoEn: string | null;
   estadoApp: EstadoApp | null;
   operadorRef: string | null;
+  /** Por qué se cerró sin incidencia */
+  motivoCierre?: string | null;
+  /** Área a la que se derivó */
+  derivadaA?: string | null;
+  /** Cómo está su cuenta en la app */
+  estadoReportante?: VecinoApp['estado'] | null;
   situacion: { id: number; descripcion: string } | null;
   jurisdiccion: { id: number; nombre: string } | null;
   incidenciaCecom: { id: number; codigoIncidencia: string } | null;
 }
 
-export interface PanicoStats {
-  hoy: number;
-  semana: number;
-  porJurisdiccion: { nombre: string; count: number }[];
-  ultimas: PanicoAlerta[];
+export interface ValidacionStats {
+  total: number;
+  /** De cualquier fecha */
+  porValidar: number;
+  sos: number;
+  /** El botón SOS cuenta dentro de emergencia */
+  categorias: Record<'emergencia' | 'incidente' | 'otros', number>;
+  /** Vecinos y cada área que atiende; lo derivado cuenta en la que lo recibió */
+  grupos: { nombre: string; total: number; derivados: number; por_validar: number; con_codigo: number; sin_codigo: number; descartado: number }[];
+  zonas: { nombre: string; total: number }[];
 }
 
 const KEYS = {
-  alertas: (page: number, fecha?: string, estado?: string) => ['panico', 'alertas', page, fecha, estado] as const,
   stats: () => ['panico', 'stats'] as const,
 };
-
-export type FiltroEstadoAlerta = 'TODOS' | 'PENDIENTE' | 'ATENDIENDO' | 'ATENDIDA' | 'FALSA';
-
-export function usePanicoAlertas(page = 1, fecha?: string, estado?: FiltroEstadoAlerta) {
-  return useQuery({
-    queryKey: KEYS.alertas(page, fecha, estado),
-    queryFn: async () => {
-      const params: Record<string, string | number> = { page, limit: 20 };
-      if (fecha) params.fecha = fecha;
-      if (estado && estado !== 'TODOS') params.estado = estado;
-      const { data } = await api.get('/panico-app/alertas', { params });
-      return data.data as { data: PanicoAlerta[]; total: number; page: number; limit: number; totalPages: number };
-    },
-    refetchInterval: 30_000,
-  });
-}
 
 export interface CambiarEstadoVars {
   panicAlertId: number;
   estado: 'RECIBIDA' | 'ATENDIENDO' | 'FINALIZADA' | 'FALSA';
-  operadorRef?: string;
+  /** Obligatorio al cerrarla sin incidencia */
+  motivo?: string;
 }
 
 export interface BloquearUsuarioVars {
@@ -66,7 +61,7 @@ export function useCambiarEstadoAlerta() {
     mutationFn: async (vars: CambiarEstadoVars) => {
       const { data } = await api.patch(`/panico-app/alertas/${vars.panicAlertId}/estado`, {
         estado: vars.estado,
-        operadorRef: vars.operadorRef ?? 'cecom-operador',
+        motivo: vars.motivo,
       });
       return data.data as { alerta: any; sugerenciaBloqueo: any; datosPrellenados: any };
     },
@@ -81,31 +76,18 @@ export function useBloquearUsuarioPanico() {
       const { data } = await api.patch('/panico-app/usuarios/bloquear', vars);
       return data.data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['panico', 'vecinos'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['panico'] }), // sus casos también muestran el bloqueo
   });
 }
 
-export function usePanicoAlertasMapa(fecha?: string) {
+export function useValidacionStats(desde: string, hasta: string) {
   return useQuery({
-    queryKey: ['panico', 'mapa', fecha],
+    queryKey: [...KEYS.stats(), desde, hasta],
     queryFn: async () => {
-      const params: Record<string, string | number> = { page: 1, limit: 500 };
-      if (fecha) params.fecha = fecha;
-      const { data } = await api.get('/panico-app/alertas', { params });
-      const alertas = (data.data?.data ?? []) as PanicoAlerta[];
-      return alertas.filter((a) => a.latitud != null && a.longitud != null);
+      const { data } = await api.get('/panico-app/stats', { params: { desde, hasta } });
+      return data.data as ValidacionStats;
     },
-    refetchInterval: 30_000,
-  });
-}
-
-export function usePanicoStats() {
-  return useQuery({
-    queryKey: KEYS.stats(),
-    queryFn: async () => {
-      const { data } = await api.get('/panico-app/stats');
-      return data.data as PanicoStats;
-    },
+    placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
 }
@@ -122,6 +104,9 @@ export interface VecinoApp {
   contadorFalsas: number;
   ultimaAlerta: string | null;
   createdAt: string;
+  esPersonal: boolean;
+  cargo: string | null;
+  area: string | null;
 }
 
 export interface BloqueHistorial {
@@ -138,13 +123,23 @@ export interface DesbloquearVars {
   operadorRef?: string;
 }
 
-export function useVecinosApp() {
+interface PaginaVecinos {
+  data: VecinoApp[];
+  total: number;
+  page: number;
+  totalPages: number;
+  /** De todas las cuentas, sin los filtros */
+  resumen: Record<VecinoApp['estado'] | 'conFalsas', number>;
+}
+
+export function useVecinosApp(filtros: { page: number; buscar?: string; estado?: VecinoApp['estado'] }) {
   return useQuery({
-    queryKey: ['panico', 'vecinos'],
+    queryKey: ['panico', 'vecinos', filtros],
     queryFn: async () => {
-      const { data } = await api.get('/panico-app/usuarios');
-      return data.data as VecinoApp[];
+      const { data } = await api.get('/panico-app/usuarios', { params: { ...filtros, limit: 20 } });
+      return data.data as PaginaVecinos;
     },
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -168,69 +163,16 @@ export function useDesbloquearUsuario() {
       });
       return data.data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['panico', 'vecinos'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['panico'] }), // sus casos también muestran el bloqueo
   });
 }
 
-// ── Crear Incidencia Manual ───────────────────────────────────────────────────
-
-export interface CrearIncidenciaVars {
-  panicAlertId: number;
-  tipoCasoId: number;
-  subTipoCasoId?: number;
-  operadorId?: number;
-}
-
-export function useCrearIncidencia() {
-  const qc = useQueryClient();
+/** Devuelve la contraseña temporal: solo se muestra esta vez. */
+export function useRestablecerPasswordVecino() {
   return useMutation({
-    mutationFn: async (vars: CrearIncidenciaVars) => {
-      const { data } = await api.post(`/panico-app/alertas/${vars.panicAlertId}/incidencia`, {
-        tipoCasoId:   vars.tipoCasoId,
-        subTipoCasoId: vars.subTipoCasoId,
-        operadorId:   vars.operadorId,
-      });
-      return data.data as { incidenciaId: number; codigoIncidencia: string };
+    mutationFn: async (usuarioId: number) => {
+      const { data } = await api.patch(`/panico-app/usuarios/${usuarioId}/restablecer-password`);
+      return data.data as { passwordTemporal: string };
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['panico', 'alertas'] }),
-  });
-}
-
-// ── Catálogos (tipo de caso) ──────────────────────────────────────────────────
-
-export interface TipoCaso {
-  id: number;
-  codigo: string;
-  descripcion: string;
-}
-
-export interface SubTipoCaso {
-  id: number;
-  codigo: string;
-  descripcion: string;
-  tipoCasoId: number;
-}
-
-export function useTipoCasos() {
-  return useQuery({
-    queryKey: ['catalogos', 'tipoCasos'],
-    queryFn: async () => {
-      const { data } = await api.get('/catalogos/tipo-casos');
-      return data.data as TipoCaso[];
-    },
-    staleTime: 5 * 60_000,
-  });
-}
-
-export function useSubTipoCasos(tipoCasoId?: number) {
-  return useQuery({
-    queryKey: ['catalogos', 'subTipoCasos', tipoCasoId],
-    queryFn: async () => {
-      const params = tipoCasoId ? { tipoCasoId } : {};
-      const { data } = await api.get('/catalogos/sub-tipo-casos', { params });
-      return data.data as SubTipoCaso[];
-    },
-    enabled: tipoCasoId !== undefined,
-    staleTime: 5 * 60_000,
   });
 }

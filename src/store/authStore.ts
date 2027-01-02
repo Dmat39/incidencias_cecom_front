@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { UsuarioAuth } from '@/types';
+import type { Area, UsuarioAuth } from '@/types';
+import { useTurnos } from '@/lib/turnos';
+import { disconnectSocket } from '@/lib/socket';
+import { useAvisos } from '@/lib/alarma';
 
 interface AuthStore {
   user: UsuarioAuth | null;
@@ -8,13 +11,14 @@ interface AuthStore {
   refreshToken: string | null;
   isAuthenticated: boolean;
   modulosPermitidos: string[];
-  jurisdiccionesAsignadas: number[];
+  /** Qué le permite hacer su rol: validar, descartar, derivar, editar, eliminar */
+  acciones: string[];
+  area: Area | null;
   _hasHydrated: boolean;
   login: (user: UsuarioAuth, accessToken: string, refreshToken: string) => void;
   logout: () => void;
   setTokens: (accessToken: string, refreshToken?: string) => void;
-  setModulos: (modulos: string[]) => void;
-  setJurisdicciones: (ids: number[]) => void;
+  setPermisos: (p: { modulosPermitidos: string[]; acciones?: string[]; area?: Area | null }) => void;
   setHasHydrated: (v: boolean) => void;
 }
 
@@ -26,7 +30,8 @@ export const useAuthStore = create<AuthStore>()(
       refreshToken: null,
       isAuthenticated: false,
       modulosPermitidos: [],
-      jurisdiccionesAsignadas: [],
+      acciones: [],
+      area: null,
       _hasHydrated: false,
 
       login: (user, accessToken, refreshToken) => {
@@ -41,14 +46,14 @@ export const useAuthStore = create<AuthStore>()(
         if (typeof window !== 'undefined') {
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
-          // Señal cross-app: SVI-FRONTEND detecta esta cookie y también cierra sesión
-          document.cookie = 'cecom_logged_out=1; path=/; max-age=30; SameSite=Lax';
         }
-        set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, modulosPermitidos: [] });
+        disconnectSocket();
+        set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, modulosPermitidos: [], acciones: [], area: null });
+        useAvisos.setState({ avisos: [], silenciados: [], vistos: [] });
+        useTurnos.setState({ turnos: {}, mios: {}, cargado: false });
       },
 
-      setModulos: (modulos) => set({ modulosPermitidos: modulos }),
-      setJurisdicciones: (ids) => set({ jurisdiccionesAsignadas: ids }),
+      setPermisos: ({ modulosPermitidos, acciones = [], area = null }) => set({ modulosPermitidos, acciones, area }),
       setHasHydrated: (v) => set({ _hasHydrated: v }),
 
       setTokens: (accessToken, refreshToken) => {
@@ -70,7 +75,8 @@ export const useAuthStore = create<AuthStore>()(
         refreshToken: state.refreshToken,
         isAuthenticated: state.isAuthenticated,
         modulosPermitidos: state.modulosPermitidos,
-        jurisdiccionesAsignadas: state.jurisdiccionesAsignadas,
+        acciones: state.acciones,
+        area: state.area,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);

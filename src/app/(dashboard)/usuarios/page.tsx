@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import api from '@/lib/api';
+import { etiquetaModulo, moduloVigente, ordenModulo } from '@/lib/modulos';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,32 +12,25 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Plus, Pencil, Eye, EyeOff, Loader2, Search,
-  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, MapPin, Settings2,
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import type { Usuario, CreateUsuarioDto, Sereno, Jurisdiccion } from '@/types';
+import { useAuthStore } from '@/store/authStore';
+import { hace } from '@/lib/date';
+import { rolVisible } from '@/lib/usuario';
+import type { Area, Usuario, CreateUsuarioDto } from '@/types';
+import { useGestionate } from '@/hooks/useGestionate';
+import VecinosApp from '@/components/usuarios/VecinosApp';
+import TrabajadoresApp from '@/components/usuarios/TrabajadoresApp';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 const PAGE_SIZES = [10, 20, 50, 100];
 
-const MODULOS: { key: string; label: string }[] = [
-  { key: 'dashboard',   label: 'Dashboard'   },
-  { key: 'incidencias', label: 'Incidencias' },
-  { key: 'mapa',        label: 'Mapa'        },
-  { key: 'serenos',     label: 'Serenos'     },
-  { key: 'usuarios',    label: 'Usuarios'    },
-  { key: 'catalogos',   label: 'Catálogos'   },
-  { key: 'reportes',    label: 'Reportes'    },
-  { key: 'metricas',    label: 'Métricas'    },
-  { key: 'auditoria',   label: 'Auditoría'   },
-  { key: 'alertas',     label: 'Alertas SJL' },
-  { key: 'svi',         label: 'SVI'         },
-];
-
-function useJurisdicciones() {
-  return useQuery<Jurisdiccion[]>({
-    queryKey: ['catalogos', 'jurisdicciones'],
+function useAreas() {
+  return useQuery<Area[]>({
+    queryKey: ['areas'],
     queryFn: async () => {
-      const { data } = await api.get('/catalogos/jurisdicciones');
+      const { data } = await api.get('/areas');
       return data.data ?? data;
     },
     staleTime: 5 * 60_000,
@@ -50,22 +44,10 @@ function useRoles() {
       const { data } = await api.get('/roles');
       return data.data ?? data;
     },
+    select: (roles) => roles.map((r) => ({ ...r, permisos: r.permisos?.filter((rp: any) => moduloVigente(rp.permiso.nombre)) })),
     staleTime: 30_000,
   });
 }
-
-function usePermisos() {
-  return useQuery<any[]>({
-    queryKey: ['roles', 'permisos'],
-    queryFn: async () => {
-      const { data } = await api.get('/roles/permisos');
-      return data.data ?? data;
-    },
-    staleTime: 5 * 60_000,
-  });
-}
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api/v1';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 const normalize = (str: string) =>
@@ -100,34 +82,72 @@ const generateEmail = (nombres: string, apellidoPaterno: string) => {
 
 const EMPTY: CreateUsuarioDto = { username: '', email: '', password: '', nombres: '', apellidos: '', roles: [] };
 
-export default function UsuariosPage() {
+/** Una sola etiqueta: si puede ingresar o, si no, por qué. */
+function EstadoCuenta({ u }: { u: Usuario }) {
+  const [texto, motivo, color] =
+    u.habilitado === false
+      ? ['Deshabilitada', 'Un administrador deshabilitó la cuenta', 'bg-gray-100 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400']
+      : u.dni && u.personal?.estado !== 'ACTIVO'
+        ? ['De baja', 'No puede ingresar: no está activo en Gestionate', 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400']
+        : !u.dni && u.cargoAutoridad
+          ? ['Autoridad', `Puede ingresar: ${u.cargoAutoridad}, sin Gestionate`, 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400']
+        : u.dniPendiente
+          ? ['Por vincular', `Puede ingresar: DNI ${u.dniPendiente}, aún sin vincular con Gestionate`, 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400']
+        : !u.dni && u.username !== 'admin'
+          ? ['Sin acceso', 'No puede ingresar: edita la cuenta y busca su DNI', 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400']
+          : ['Activo', u.dni ? 'Puede ingresar' : 'Cuenta de emergencia: entra sin estar en Gestionate', 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'];
+  return <span title={motivo} className={`text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${color}`}>{texto}</span>;
+}
+
+/** En línea = tiene CECOM abierto en alguna pestaña. */
+function Conexion({ u }: { u: Usuario }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-sm whitespace-nowrap">
+      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${u.enLinea ? 'bg-green-500' : 'bg-gray-400'}`} />
+      {u.enLinea ? (
+        <span className="font-medium text-green-600 dark:text-green-400">En línea</span>
+      ) : (
+        <span className="text-gray-500 dark:text-gray-400">
+          {u.ultimoIngreso ? `Ingresó ${hace(u.ultimoIngreso)}` : 'Sin ingresos registrados'}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function UsuariosCecom() {
   const qc = useQueryClient();
 
   const [search, setSearch]             = useState('');
   const [debouncedSearch, setDebounced] = useState('');
   const [page, setPage]                 = useState(1);
   const [limit, setLimit]               = useState(20);
+  const [rol, setRol]                   = useState('');
+  const [estado, setEstado]             = useState('');
 
   const [open, setOpen]           = useState(false);
   const [editing, setEditing]     = useState<Usuario | null>(null);
   const [form, setForm]           = useState<CreateUsuarioDto>(EMPTY);
-  const [jurIds, setJurIds]       = useState<number[]>([]);
 
-  // Modal configurar módulos por rol
-  const [rolesOpen, setRolesOpen]               = useState(false);
-  const [selectedRolId, setSelectedRolId]       = useState<number | null>(null);
-  const [rolModulosEdit, setRolModulosEdit]      = useState<number[]>([]);
+  const { data: areas = [] } = useAreas();
+  // El backend solo permite cambiar de área a un admin
+  const esAdmin = useAuthStore((s) => !!s.user?.roles?.includes('admin'));
+  const misModulos = useAuthStore((s) => s.modulosPermitidos);
+  const miId = useAuthStore((s) => s.user?.id);
+  const { data: roles = [] } = useRoles();
+  // Misma regla que el backend: nadie entrega más permisos de los que tiene
+  const puedeAsignar = (rol: any) =>
+    esAdmin || (rol.nombre !== 'admin' && rol.permisos.every((rp: any) => misModulos.includes(rp.permiso.nombre)));
 
-  const { data: jurisdicciones = [] } = useJurisdicciones();
-  const { data: roles = [], isLoading: rolesLoading } = useRoles();
-  const { data: permisos = [] } = usePermisos();
-
-  // DNI lookup state (solo para creación)
+  // Persona de Gestionate: al crear, o al vincular una cuenta que no tiene DNI
   const [dni, setDni]               = useState('');
-  const [dniError, setDniError]     = useState('');
-  const [searching, setSearching]   = useState(false);
-  const [sereno, setSereno]         = useState<Sereno | null>(null);
+  const { personal: persona, loading: searching, error: dniError, noExiste, buscarPorDni, limpiar: limpiarPersona } = useGestionate();
   const [showPassword, setShowPassword] = useState(false);
+  // Gerentes y subgerentes que no están en Gestionate: cargo en lugar de DNI
+  const [autoridad, setAutoridad]       = useState(false);
+  // Persona nueva que Gestionate aún no tiene: se crea con su DNI por vincular
+  const [nueva, setNueva]               = useState(false);
+  const aMano = autoridad || nueva;
 
   // Debounce búsqueda → resetea a página 1
   useEffect(() => {
@@ -136,17 +156,19 @@ export default function UsuariosPage() {
   }, [search]);
 
   const { data: paginado, isLoading } = useQuery({
-    queryKey: ['usuarios', debouncedSearch, page, limit],
+    queryKey: ['usuarios', debouncedSearch, rol, estado, page, limit],
     queryFn: async () => {
       const { data } = await api.get('/usuarios', {
-        params: { search: debouncedSearch || undefined, page, limit },
+        params: { search: debouncedSearch || undefined, rol: rol || undefined, estado: estado || undefined, page, limit },
       });
       return data.data;
     },
+    refetchInterval: 15_000,
   });
 
   const usuarios    = paginado?.data    ?? [];
   const total       = paginado?.meta?.total      ?? 0;
+  const enLinea     = paginado?.meta?.enLinea    ?? 0;
   const totalPages  = paginado?.meta?.totalPages ?? 1;
   const startRow    = total === 0 ? 0 : (page - 1) * limit + 1;
   const endRow      = Math.min(page * limit, total);
@@ -168,31 +190,17 @@ export default function UsuariosPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['usuarios'] }),
   });
 
-  const jurMutation = useMutation({
-    mutationFn: async ({ id, ids }: { id: number; ids: number[] }) => {
-      await api.patch(`/usuarios/${id}/jurisdicciones`, { jurisdiccionIds: ids });
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['usuarios'] }),
-  });
-
-  const rolPermisosMutation = useMutation({
-    mutationFn: async ({ rolId, permisoIds }: { rolId: number; permisoIds: number[] }) => {
-      const { data } = await api.patch(`/roles/${rolId}/permisos`, { permisoIds });
-      return data.data ?? data;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['roles'] }),
-  });
-
-  const isSaving = createMutation.isPending || updateMutation.isPending || jurMutation.isPending;
+  const isSaving = createMutation.isPending || updateMutation.isPending;
 
   // ── handlers ────────────────────────────────────────────────────────────────
   function openCreate() {
     setEditing(null);
     setForm(EMPTY);
     setDni('');
-    setDniError('');
-    setSereno(null);
+    limpiarPersona();
     setShowPassword(false);
+    setAutoridad(false);
+    setNueva(false);
     setOpen(true);
   }
 
@@ -204,12 +212,15 @@ export default function UsuariosPage() {
       password:  '',
       nombres:   u.nombres   || '',
       apellidos: u.apellidos || '',
+      cargoAutoridad: u.cargoAutoridad || '',
+      areaId:    u.areaId,
+      habilitado: u.habilitado !== false,
       roles: u.roles?.map((r) => r.rol.nombre).filter(Boolean) || [],
     });
-    setJurIds((u as any).jurisdiccionesAsignadas?.map((j: any) => j.jurisdiccionId ?? j.id ?? j) ?? []);
-    setDni('');
-    setDniError('');
-    setSereno(null);
+    setDni(u.dniPendiente ?? '');
+    limpiarPersona();
+    setNueva(false);
+    setAutoridad(!u.dni && !!u.cargoAutoridad);
     setOpen(true);
   }
 
@@ -222,156 +233,145 @@ export default function UsuariosPage() {
     }));
   }
 
-  async function handleDniSearch() {
-    if (dni.length !== 8) return;
-    setSearching(true);
-    setDniError('');
-    setSereno(null);
-    try {
-      const { data } = await axios.get(`${API_URL}/serenos/buscar-dni/${dni}`);
-      if (data.success && data.data) {
-        const s: Sereno = data.data;
-        setSereno(s);
-        const username = generateUsername(s.nombres || '', s.apellidoPaterno || '', s.apellidoMaterno || '');
-        const password = generatePassword(s.nombres || '', s.apellidoPaterno || '');
-        const email    = generateEmail(s.nombres || '', s.apellidoPaterno || '');
-        setForm({
-          username,
-          email,
-          password,
-          nombres:   s.nombres || '',
-          apellidos: `${s.apellidoPaterno || ''} ${s.apellidoMaterno || ''}`.trim(),
-          roles: [],
-        });
-      } else {
-        setDniError('DNI no registrado en serenos');
-      }
-    } catch {
-      setDniError('DNI no registrado en serenos');
-    } finally {
-      setSearching(false);
-    }
+  function handleDniSearch() {
+    if (dni.length === 8) buscarPorDni(dni);
   }
+
+  // Al crear, propone usuario, email, contraseña y área a partir de la persona encontrada
+  useEffect(() => {
+    if (!persona || editing) return;
+    const [paterno = '', ...resto] = persona.apellidos.split(/\s+/);
+    setForm({
+      dni:       persona.dni,
+      username:  generateUsername(persona.nombres, paterno, resto.join(' ')),
+      email:     generateEmail(persona.nombres, paterno),
+      password:  generatePassword(persona.nombres, paterno),
+      nombres:   persona.nombres,
+      apellidos: persona.apellidos,
+      areaId:    esAdmin ? persona.areaId ?? undefined : undefined,
+      roles: [],
+    });
+  }, [persona, editing, esAdmin]);
 
   function handleDniChange(e: React.ChangeEvent<HTMLInputElement>) {
     const value = e.target.value.replace(/\D/g, '').slice(0, 8);
     setDni(value);
-    if (sereno || dniError) {
-      setSereno(null);
-      setDniError('');
-      setForm(EMPTY);
-    }
+    setNueva(false);
+    limpiarPersona();
+    if (!editing) setForm(EMPTY);
   }
+
+  function cambiarTipo(esAutoridad: boolean) {
+    setAutoridad(esAutoridad);
+    setNueva(false);
+    setDni('');
+    limpiarPersona();
+    setShowPassword(esAutoridad);
+    if (!editing) setForm(EMPTY);
+  }
+
+  /** Con el nombre completo, propone usuario, correo y contraseña; se pueden corregir. */
+  function proponerAcceso() {
+    if (editing) return;
+    setForm((f) => {
+      const nombres = f.nombres?.trim();
+      const [paterno = '', ...resto] = (f.apellidos ?? '').trim().split(/\s+/);
+      if (!nombres || !paterno) return f;
+      return {
+        ...f,
+        username: f.username || generateUsername(nombres, paterno, resto.join(' ')).replace(/\.$/, ''),
+        email:    f.email    || generateEmail(nombres, paterno),
+        password: f.password || generatePassword(nombres, paterno),
+      };
+    });
+  }
+
+  const faltanDatos = aMano && !((nueva || form.cargoAutoridad?.trim()) && form.nombres?.trim() && form.apellidos?.trim() && form.username && form.email);
 
   async function handleSubmit() {
     try {
       if (editing) {
-        const { password, ...rest } = form;
-        await updateMutation.mutateAsync({ id: editing.id, ...rest, ...(password ? { password } : {}) });
-        await jurMutation.mutateAsync({ id: editing.id, ids: jurIds });
+        const { password, cargoAutoridad, ...rest } = form;
+        await updateMutation.mutateAsync({ id: editing.id, ...rest, ...(editing.dni || !esAdmin ? {} : { cargoAutoridad: autoridad ? cargoAutoridad : null }), ...(persona ? { dni: persona.dni } : nueva ? { dniPendiente: dni } : {}), ...(password ? { password } : {}) });
         toast.success('Usuario actualizado');
       } else {
-        await createMutation.mutateAsync(form);
+        // Con DNI, el backend toma los nombres de Gestionate
+        const { nombres, apellidos, ...dto } = form;
+        await createMutation.mutateAsync(autoridad ? form : nueva ? { ...form, dniPendiente: dni } : dto);
         toast.success('Usuario creado');
       }
       setOpen(false);
-    } catch {
-      toast.error('Error al guardar');
+    } catch (e: any) {
+      const msg = e?.response?.data?.message;
+      toast.error(typeof msg === 'string' ? msg : 'Error al guardar');
     }
   }
-
-  function toggleJurisdiccion(id: number) {
-    setJurIds((prev) => prev.includes(id) ? prev.filter((j) => j !== id) : [...prev, id]);
-  }
-
-  // ── Roles modal ─────────────────────────────────────────────────────────────
-  function openRolesModal() {
-    const firstRol = roles[0];
-    if (firstRol) {
-      setSelectedRolId(firstRol.id);
-      const currentPermisoIds = firstRol.permisos?.map((rp: any) => rp.permiso.id) ?? [];
-      setRolModulosEdit(currentPermisoIds);
-    }
-    setRolesOpen(true);
-  }
-
-  function selectRol(rol: any) {
-    setSelectedRolId(rol.id);
-    setRolModulosEdit(rol.permisos?.map((rp: any) => rp.permiso.id) ?? []);
-  }
-
-  function toggleRolModulo(permisoId: number) {
-    setRolModulosEdit((prev) =>
-      prev.includes(permisoId) ? prev.filter((id) => id !== permisoId) : [...prev, permisoId]
-    );
-  }
-
-  async function saveRolModulos() {
-    if (!selectedRolId) return;
-    try {
-      await rolPermisosMutation.mutateAsync({ rolId: selectedRolId, permisoIds: rolModulosEdit });
-      toast.success('Módulos del rol actualizados');
-    } catch {
-      toast.error('Error al guardar');
-    }
-  }
-
-  const selectedRol = roles.find((r: any) => r.id === selectedRolId);
 
   const readonlyInputClass = 'bg-gray-100 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300 cursor-default';
 
   // ── render ──────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-3">
+    <div className="h-full flex flex-col gap-3">
 
-      {/* Encabezado */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Usuarios</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Gestión de usuarios del sistema</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={openRolesModal}
-            className="gap-1.5 text-sm border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-purple-500 hover:text-purple-600"
-          >
-            <Settings2 className="h-4 w-4" />
-            Módulos por rol
-          </Button>
+      {/* Barra: búsqueda + acciones */}
+      <BarraHerramientas
+        acciones={
+        <>
           <Button onClick={openCreate} className="bg-green-600 hover:bg-green-700">
             <Plus className="h-4 w-4 mr-1.5" /> Nuevo usuario
           </Button>
-        </div>
-      </div>
-
-      {/* Búsqueda */}
-      <div className="flex items-center gap-2">
+        </>
+        }
+      >
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <Input
-            placeholder="Buscar por nombre, usuario o email..."
+            placeholder="Buscar por nombre, usuario, DNI o email..."
             className="pl-9 h-9 text-sm"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-      </div>
+        <select aria-label="Filtrar por rol" value={rol} disabled={estado === 'sin_rol'} onChange={(e) => { setRol(e.target.value); setPage(1); }} className="h-9 text-sm border border-gray-300 dark:border-gray-600 rounded-md px-2 bg-white dark:bg-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500">
+          <option value="">Todos los roles</option>
+          {roles.map((r) => <option key={r.id} value={r.nombre}>{rolVisible([r.nombre])}</option>)}
+        </select>
+        <select aria-label="Filtrar por estado" value={estado} onChange={(e) => { setEstado(e.target.value); if (e.target.value === 'sin_rol') setRol(''); setPage(1); }} className="h-9 text-sm border border-gray-300 dark:border-gray-600 rounded-md px-2 bg-white dark:bg-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500">
+          <option value="">Todos los estados</option>
+          <option value="en_linea">En línea ahora</option>
+          <option value="con_acceso">Pueden ingresar</option>
+          <option value="sin_acceso">No pueden ingresar</option>
+          <option value="por_vincular">Por vincular</option>
+          <option value="sin_rol">Sin rol</option>
+        </select>
+        <button
+          type="button"
+          aria-pressed={estado === 'en_linea'}
+          title="Ver solo a quienes tienen CECOM abierto"
+          onClick={() => { setEstado(estado === 'en_linea' ? '' : 'en_linea'); setPage(1); }}
+          className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm whitespace-nowrap transition-colors dark:text-gray-200 ${
+            estado === 'en_linea' ? 'border-green-600 bg-green-50 dark:bg-green-900/20' : 'border-gray-300 dark:border-gray-600 hover:border-green-500'
+          }`}
+        >
+          <span className="h-2.5 w-2.5 rounded-full bg-green-500" />
+          {enLinea} en línea
+        </button>
+      </BarraHerramientas>
 
       {/* Tabla */}
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
-        <div className="overflow-x-auto rounded-t-lg">
-          <div className="overflow-y-auto min-w-[700px]" style={{ height: 'calc(100vh - 260px)' }}>
+      <div className="flex-1 min-h-0 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
+        <div className="flex-1 min-h-0 flex flex-col overflow-x-auto rounded-t-lg">
+          <div className="flex-1 min-h-0 overflow-y-auto min-w-[700px]">
             <Table>
               <TableHeader className="sticky top-0 z-10">
                 <TableRow className="bg-green-600 hover:bg-green-600">
                   {[
                     { label: 'Usuario',         cls: 'min-w-[130px]' },
                     { label: 'Nombre completo', cls: 'min-w-[200px]' },
-                    { label: 'Email',           cls: 'min-w-[200px]' },
+                    { label: 'Área',            cls: 'min-w-[120px]' },
                     { label: 'Roles',           cls: 'min-w-[160px]' },
-                    { label: 'Jurisdicciones',  cls: 'min-w-[180px]' },
                     { label: 'Estado',          cls: 'min-w-[90px]'  },
+                    { label: 'Conexión',        cls: 'min-w-[170px]' },
                     { label: 'Acciones',        cls: 'min-w-[80px]'  },
                   ].map(({ label, cls }) => (
                     <TableHead key={label} className={`text-white font-semibold text-sm whitespace-nowrap bg-green-600 ${cls}`}>
@@ -392,7 +392,7 @@ export default function UsuariosPage() {
                 ) : usuarios.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-12 text-gray-400 dark:text-gray-500 text-sm">
-                      {search ? 'No hay resultados para la búsqueda.' : 'Sin usuarios registrados.'}
+                      {search || rol || estado ? 'No hay resultados para la búsqueda.' : 'Sin usuarios registrados.'}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -404,44 +404,31 @@ export default function UsuariosPage() {
                       <TableCell className="py-2.5 font-medium text-sm text-gray-800 dark:text-gray-100">{u.username}</TableCell>
                       <TableCell className="py-2.5 text-sm text-gray-700 dark:text-gray-200">
                         {[u.nombres, u.apellidos].filter(Boolean).join(' ') || '-'}
+                        <span className="block text-xs text-gray-500 dark:text-gray-400">{u.email}</span>
                       </TableCell>
-                      <TableCell className="py-2.5 text-sm text-gray-500 dark:text-gray-400 max-w-[200px] truncate" title={u.email || ''}>
-                        {u.email || '-'}
-                      </TableCell>
+                      <TableCell className="py-2.5 text-sm text-gray-700 dark:text-gray-200">{u.area?.nombre ?? '-'}</TableCell>
                       <TableCell className="py-2.5">
                         <div className="flex flex-wrap gap-1">
+                          {!u.roles?.length && <span className="text-xs text-amber-600 dark:text-amber-400">Sin rol</span>}
                           {(u.roles || []).map((r) => (
                             <span key={r.rol.nombre} className="text-xs bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 px-1.5 py-0.5 rounded">
-                              {r.rol.nombre}
+                              {rolVisible([r.rol.nombre])}
                             </span>
                           ))}
                         </div>
                       </TableCell>
                       <TableCell className="py-2.5">
-                        {(() => {
-                          const jurs = (u as any).jurisdiccionesAsignadas ?? [];
-                          if (!jurs.length) return <span className="text-xs text-gray-400 dark:text-gray-500 italic">Todas</span>;
-                          return (
-                            <div className="flex flex-wrap gap-1">
-                              {jurs.map((j: any) => (
-                                <span key={j.jurisdiccionId} className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-1.5 py-0.5 rounded">
-                                  {j.jurisdiccion?.nombre ?? j.jurisdiccionId}
-                                </span>
-                              ))}
-                            </div>
-                          );
-                        })()}
+                        <EstadoCuenta u={u} />
                       </TableCell>
                       <TableCell className="py-2.5">
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${u.habilitado !== false ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400'}`}>
-                          {u.habilitado !== false ? 'Activo' : 'Inactivo'}
-                        </span>
+                        <Conexion u={u} />
                       </TableCell>
                       <TableCell className="py-2.5">
                         <button
-                          title="Editar"
+                          title={!esAdmin && u.roles?.some((r) => r.rol.nombre === 'admin') ? 'Solo un administrador puede editar esta cuenta' : 'Editar'}
+                          disabled={!esAdmin && u.roles?.some((r) => r.rol.nombre === 'admin')}
                           onClick={() => openEdit(u)}
-                          className="inline-flex items-center justify-center w-8 h-8 rounded text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                          className="inline-flex items-center justify-center w-8 h-8 rounded text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -498,12 +485,56 @@ export default function UsuariosPage() {
           </DialogHeader>
 
           <div className="space-y-3 py-2 overflow-y-auto flex-1 pr-1">
-            {/* Creación: buscar DNI */}
-            {!editing && (
+            {/* Cuenta ya vinculada */}
+            {editing?.dni && (
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                DNI {editing.dni} · {editing.personal?.cargo} · {editing.personal?.subgerencia}
+              </p>
+            )}
+
+            {/* Con DNI, o autoridad que no está en Gestionate */}
+            {esAdmin && !editing?.dni && editing?.username !== 'admin' && (
+              <div role="radiogroup" aria-label="Tipo de cuenta" className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 dark:bg-gray-800 p-1">
+                {[{ valor: false, texto: 'Personal (DNI)' }, { valor: true, texto: 'Autoridad (sin DNI)' }].map((t) => (
+                  <button
+                    key={t.texto}
+                    type="button"
+                    role="radio"
+                    aria-checked={autoridad === t.valor}
+                    onClick={() => autoridad !== t.valor && cambiarTipo(t.valor)}
+                    className={`h-8 rounded-md text-sm font-medium transition-colors ${
+                      autoridad === t.valor
+                        ? 'bg-white dark:bg-gray-700 text-green-700 dark:text-green-400 shadow-sm'
+                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    {t.texto}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {autoridad && (
               <div className="space-y-1">
-                <Label>DNI <span className="text-red-500">*</span></Label>
+                <Label htmlFor="usuario-cargo">Cargo <span className="text-red-500">*</span></Label>
+                <Input
+                  id="usuario-cargo"
+                  value={form.cargoAutoridad || ''}
+                  maxLength={120}
+                  readOnly={!esAdmin}
+                  placeholder="Ej.: Subgerente de Serenazgo"
+                  onChange={(e) => setForm((f) => ({ ...f, cargoAutoridad: e.target.value }))}
+                />
+              </div>
+            )}
+
+            {/* Crear cuenta, o vincular una sin DNI */}
+            {!autoridad && (!editing || (!editing.dni && esAdmin)) && (
+              <div className="space-y-1">
+                <Label htmlFor="usuario-dni">{editing ? 'Vincular con Gestionate (DNI)' : <>DNI <span className="text-red-500">*</span></>}</Label>
                 <div className="flex gap-2">
                   <Input
+                    id="usuario-dni"
                     value={dni}
                     onChange={handleDniChange}
                     onKeyDown={(e) => e.key === 'Enter' && dni.length === 8 && handleDniSearch()}
@@ -520,13 +551,24 @@ export default function UsuariosPage() {
                     {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Buscar'}
                   </Button>
                 </div>
-                {dniError && <p className="text-xs text-red-500">{dniError}</p>}
-                {sereno && <p className="text-xs text-green-600">Sereno encontrado</p>}
+                {nueva
+                  ? <p className="text-xs text-amber-600 dark:text-amber-400">Podrá ingresar. Te quedará un aviso en la campana para vincularla.</p>
+                  : dniError && <p className="text-xs text-red-500">{dniError}</p>}
+                {noExiste && !nueva && esAdmin && dni !== editing?.dniPendiente && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setNueva(true); if (!editing) setShowPassword(true); }}>
+                    Es personal nuevo: {editing ? 'dejarlo' : 'crearlo'} sin vincular
+                  </Button>
+                )}
+                {persona && (
+                  <p className="text-xs text-green-600">
+                    {persona.nombres} {persona.apellidos} · {persona.cargo} · {persona.subgerencia}
+                  </p>
+                )}
               </div>
             )}
 
             {/* Datos readonly (solo creación) */}
-            {!editing && sereno && (
+            {!editing && persona && (
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
@@ -569,9 +611,19 @@ export default function UsuariosPage() {
               </>
             )}
 
-            {/* Campos editables (solo edición) */}
-            {editing && (
+            {/* Campos editables: al editar, o al crear a quien no está en Gestionate */}
+            {(editing || aMano) && (
               <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>Nombres</Label>
+                    <Input id="usuario-nombres" value={form.nombres || ''} readOnly={!!editing?.dni} className={editing?.dni ? readonlyInputClass : ''} onBlur={proponerAcceso} onChange={(e) => setForm((f) => ({ ...f, nombres: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Apellidos</Label>
+                    <Input id="usuario-apellidos" value={form.apellidos || ''} readOnly={!!editing?.dni} className={editing?.dni ? readonlyInputClass : ''} onBlur={proponerAcceso} onChange={(e) => setForm((f) => ({ ...f, apellidos: e.target.value }))} />
+                  </div>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label>Usuario</Label>
@@ -582,90 +634,77 @@ export default function UsuariosPage() {
                     <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label>Nombres</Label>
-                    <Input value={form.nombres || ''} onChange={(e) => setForm((f) => ({ ...f, nombres: e.target.value }))} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Apellidos</Label>
-                    <Input value={form.apellidos || ''} onChange={(e) => setForm((f) => ({ ...f, apellidos: e.target.value }))} />
-                  </div>
-                </div>
                 <div className="space-y-1">
-                  <Label>Nueva contraseña (opcional)</Label>
-                  <Input type="password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
+                  <Label>{editing ? 'Nueva contraseña (opcional)' : 'Contraseña'}</Label>
+                  <Input type={editing ? 'password' : 'text'} value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
                 </div>
               </>
             )}
 
+            {/* Área: define qué incidencias ve */}
+            {(editing || persona || aMano) && esAdmin && (
+              <div className="space-y-1">
+                <Label htmlFor="usuario-area">Área</Label>
+                <select
+                  id="usuario-area"
+                  value={form.areaId ?? areas[0]?.id ?? ''}
+                  onChange={(e) => setForm((f) => ({ ...f, areaId: Number(e.target.value) }))}
+                  className="w-full h-10 text-sm border border-gray-300 dark:border-gray-600 rounded-md px-3 bg-white dark:bg-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500"
+                >
+                  {areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+                </select>
+                <p className="text-xs text-gray-400 dark:text-gray-500">
+                  Solo verá las incidencias de esta área. El rol admin ve todas.
+                </p>
+              </div>
+            )}
+
             {/* Roles */}
-            {(editing || sereno) && (
+            {(editing || persona || aMano) && (
               <div className="space-y-2">
-                <Label>Roles</Label>
-                <div className="flex flex-wrap gap-2">
-                  {roles.map(({ nombre: role }) => (
-                    <button
-                      key={role}
-                      type="button"
-                      onClick={() => toggleRole(role)}
-                      className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors ${
-                        form.roles?.includes(role)
-                          ? 'bg-green-600 text-white border-green-600'
-                          : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-green-400'
-                      }`}
-                    >
-                      {role}
-                    </button>
-                  ))}
+                <Label>Rol <span className="text-red-500">*</span></Label>
+                {editing?.id === miId && (
+                  <p className="text-xs text-gray-400 dark:text-gray-500">No puedes cambiar tus propios roles.</p>
+                )}
+                <div className="space-y-2">
+                  {roles.map((r) => {
+                    const activo = !!form.roles?.includes(r.nombre);
+                    const bloqueado = editing?.id === miId || (!activo && !puedeAsignar(r));
+                    return (
+                      <label
+                        key={r.id}
+                        className={`flex gap-3 rounded-lg border px-3 py-2 transition-colors ${
+                          activo ? 'border-green-600 bg-green-50 dark:bg-green-900/20' : 'border-gray-300 dark:border-gray-600'
+                        } ${bloqueado ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-green-500'}`}
+                      >
+                        <input type="checkbox" checked={activo} disabled={bloqueado} onChange={() => toggleRole(r.nombre)} className="mt-1 accent-green-600" />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium text-gray-800 dark:text-gray-100">{rolVisible([r.nombre])}</span>
+                          <span className="block text-xs text-gray-500 dark:text-gray-400">
+                            {r.permisos.map((rp: any) => rp.permiso.nombre).sort((a: string, b: string) => ordenModulo(a) - ordenModulo(b)).map(etiquetaModulo).join(' · ') || 'Sin módulos'}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* Jurisdicciones Alertas SJL — solo en edición */}
-            {editing && jurisdicciones.length > 0 && (
-              <div className="space-y-2">
-                <Label className="flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-gray-500" />
-                  Jurisdicciones Alertas SJL
-                </Label>
-                <p className="text-xs text-gray-400 dark:text-gray-500">
-                  Sin selección = ve todas las alertas
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {jurisdicciones.map((jur) => (
-                    <button
-                      key={jur.id}
-                      type="button"
-                      onClick={() => toggleJurisdiccion(jur.id)}
-                      className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors ${
-                        jurIds.includes(jur.id)
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-blue-400'
-                      }`}
-                    >
-                      {jur.nombre || `Jurisdicción ${jur.id}`}
-                    </button>
-                  ))}
-                </div>
-                {jurIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setJurIds([])}
-                    className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 underline"
-                  >
-                    Limpiar selección (ver todas)
-                  </button>
-                )}
-              </div>
+            {editing && editing.id !== miId && (
+              <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
+                <input type="checkbox" checked={form.habilitado !== false} onChange={(e) => setForm((f) => ({ ...f, habilitado: e.target.checked }))} className="accent-green-600" />
+                Cuenta habilitada
+              </label>
             )}
+
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
             <Button
               onClick={handleSubmit}
-              disabled={isSaving || (!editing && !sereno)}
+              disabled={isSaving || (!editing && !persona && !aMano) || faltanDatos || (aMano && !editing && form.password.length < 6) || !form.roles?.length}
               className="bg-green-600 hover:bg-green-700 disabled:opacity-50"
             >
               {isSaving ? 'Guardando...' : editing ? 'Actualizar' : 'Crear'}
@@ -674,95 +713,49 @@ export default function UsuariosPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal: Módulos por rol */}
-      <Dialog open={rolesOpen} onOpenChange={setRolesOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Settings2 className="h-5 w-5 text-purple-600" />
-              Módulos por rol
-            </DialogTitle>
-          </DialogHeader>
+    </div>
+  );
+}
 
-          {rolesLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
-            </div>
-          ) : (
-            <div className="flex gap-4 flex-1 overflow-hidden py-2">
-              {/* Lista de roles */}
-              <div className="w-36 shrink-0 space-y-1">
-                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Rol</p>
-                {roles.map((rol: any) => (
-                  <button
-                    key={rol.id}
-                    type="button"
-                    onClick={() => selectRol(rol)}
-                    className={`w-full text-left text-sm px-3 py-2 rounded-lg font-medium transition-colors ${
-                      selectedRolId === rol.id
-                        ? 'bg-purple-600 text-white'
-                        : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/50'
-                    }`}
-                  >
-                    {rol.nombre}
-                    <span className="block text-[10px] font-normal opacity-70 mt-0.5">
-                      {rol.permisos?.length ?? 0} módulo{rol.permisos?.length !== 1 ? 's' : ''}
-                    </span>
-                  </button>
-                ))}
-              </div>
+const PESTANAS = [
+  { id: 'cecom',        label: 'Usuarios de CECOM' },
+  { id: 'trabajadores', label: 'App del trabajador' },
+  { id: 'vecinos',      label: 'App del vecino' },
+] as const;
 
-              {/* Módulos del rol seleccionado */}
-              <div className="flex-1 overflow-y-auto">
-                {selectedRol ? (
-                  <div className="space-y-3">
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Módulos para <span className="text-purple-600 dark:text-purple-400">{selectedRol.nombre}</span>
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {MODULOS.map((m) => {
-                        const permiso = permisos.find((p: any) => p.nombre === m.key);
-                        if (!permiso) return null;
-                        const isActive = rolModulosEdit.includes(permiso.id);
-                        return (
-                          <button
-                            key={m.key}
-                            type="button"
-                            onClick={() => toggleRolModulo(permiso.id)}
-                            className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors ${
-                              isActive
-                                ? 'bg-purple-600 text-white border-purple-600'
-                                : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-purple-400'
-                            }`}
-                          >
-                            {m.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-xs text-gray-400 dark:text-gray-500 pt-1">
-                      {rolModulosEdit.length} módulo{rolModulosEdit.length !== 1 ? 's' : ''} seleccionado{rolModulosEdit.length !== 1 ? 's' : ''}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-sm text-gray-400 dark:text-gray-500 italic">Selecciona un rol</p>
-                )}
-              </div>
-            </div>
-          )}
+export default function UsuariosPage() {
+  return <Suspense><Pestanas /></Suspense>;
+}
 
-          <DialogFooter className="border-t border-gray-100 dark:border-gray-700 pt-3">
-            <Button variant="outline" onClick={() => setRolesOpen(false)}>Cerrar</Button>
-            <Button
-              onClick={saveRolModulos}
-              disabled={!selectedRolId || rolPermisosMutation.isPending}
-              className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50"
-            >
-              {rolPermisosMutation.isPending ? 'Guardando...' : 'Guardar cambios'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+/** La pestaña va en la dirección: los avisos pueden llevar directo a una. */
+function Pestanas() {
+  const router = useRouter();
+  const veVecinos = useAuthStore((s) => s.modulosPermitidos.includes('alertas'));
+  const pedida = useSearchParams().get('pestana');
+  const pestana = pedida === 'trabajadores' || (pedida === 'vecinos' && veVecinos) ? pedida : 'cecom';
+
+  return (
+    <div className="h-full flex flex-col gap-3">
+      <div role="tablist" className="flex shrink-0 gap-1 border-b border-gray-200 dark:border-gray-700">
+        {PESTANAS.filter((p) => p.id !== 'vecinos' || veVecinos).map((p) => (
+          <button
+            key={p.id}
+            role="tab"
+            aria-selected={pestana === p.id}
+            onClick={() => router.replace(`/usuarios?pestana=${p.id}`)}
+            className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${
+              pestana === p.id
+                ? 'border-green-600 text-green-700 dark:text-green-400'
+                : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        {pestana === 'cecom' ? <UsuariosCecom /> : pestana === 'trabajadores' ? <TrabajadoresApp /> : <VecinosApp />}
+      </div>
     </div>
   );
 }

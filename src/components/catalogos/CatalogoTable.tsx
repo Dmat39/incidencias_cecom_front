@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/table';
 import type { CatalogoItem } from '@/hooks/useCatalogos';
 import toast from 'react-hot-toast';
+import BarraHerramientas from '@/components/layout/BarraHerramientas';
 
 interface Props {
   items: CatalogoItem[];
@@ -71,10 +72,16 @@ export default function CatalogoTable({ items, isLoading, onCreate, onUpdate, on
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex-1 min-h-0 flex flex-col gap-3">
 
       {/* Barra superior */}
-      <div className="flex items-center justify-between gap-2">
+      <BarraHerramientas
+        acciones={
+          <Button onClick={openCreate} size="sm" className="bg-green-600 hover:bg-green-700">
+            <Plus className="h-4 w-4 mr-1" /> Nuevo
+          </Button>
+        }
+      >
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <Input
@@ -84,20 +91,17 @@ export default function CatalogoTable({ items, isLoading, onCreate, onUpdate, on
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <Button onClick={openCreate} size="sm" className="bg-green-600 hover:bg-green-700">
-          <Plus className="h-4 w-4 mr-1" /> Nuevo
-        </Button>
-      </div>
+      </BarraHerramientas>
 
       {/* Tabla */}
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
-        <div className="overflow-x-auto rounded-t-lg">
-          <div className="overflow-y-auto" style={{ height: 'calc(100vh - 320px)' }}>
+      <div className="flex-1 min-h-0 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm flex flex-col dark:bg-gray-900">
+        <div className="flex-1 min-h-0 flex flex-col overflow-x-auto rounded-t-lg">
+          <div className="flex-1 min-h-0 overflow-y-auto">
             <Table>
               <TableHeader className="sticky top-0 z-10">
                 <TableRow className="bg-green-600 hover:bg-green-600">
                   {[
-                    { label: 'ID',          cls: 'min-w-[60px]'  },
+                    { label: '#',           cls: 'w-[60px]'      },
                     { label: 'Descripción', cls: 'min-w-[260px]' },
                     { label: 'Estado',      cls: 'min-w-[90px]'  },
                     { label: 'Acciones',    cls: 'min-w-[90px]'  },
@@ -129,7 +133,7 @@ export default function CatalogoTable({ items, isLoading, onCreate, onUpdate, on
                       key={item.id}
                       className={`transition-colors hover:bg-green-50 dark:hover:bg-green-900/15 ${idx % 2 === 0 ? 'bg-white dark:bg-gray-900' : 'bg-gray-50/60 dark:bg-gray-800/40'}`}
                     >
-                      <TableCell className="py-2.5 text-sm text-gray-500 dark:text-gray-400">{item.id}</TableCell>
+                      <TableCell className="py-2.5 text-sm text-gray-500 dark:text-gray-400 tabular-nums">{idx + 1}</TableCell>
                       <TableCell className="py-2.5 text-sm text-gray-800 dark:text-gray-100 font-medium">
                         {item.descripcion || item.nombre || '-'}
                       </TableCell>

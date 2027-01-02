@@ -41,34 +41,52 @@ export function useIncidencia(id: number) {
   });
 }
 
+/** Lo que se elige con un clic en el panel general */
+export interface FiltrosPanel {
+  areaId?: number;
+  situacionId?: number;
+  severidadId?: number;
+  turno?: 'mañana' | 'tarde' | 'noche';
+}
+
 export function useIncidenciasStats(
   fechaInicio?: string,
   fechaFin?: string,
   tipoCasoIds?: number[],
   subTipoCasoIds?: number[],
+  panel: FiltrosPanel = {},
 ) {
   return useQuery({
-    queryKey: [...KEYS.stats(), fechaInicio, fechaFin, tipoCasoIds, subTipoCasoIds],
+    queryKey: [...KEYS.stats(), fechaInicio, fechaFin, tipoCasoIds, subTipoCasoIds, panel],
     queryFn: async () => {
       const params: Record<string, string> = {};
       if (fechaInicio)              params.fechaInicio   = fechaInicio;
       if (fechaFin)                 params.fechaFin      = fechaFin;
       if (tipoCasoIds?.length)      params.tipoCasoIds   = tipoCasoIds.join(',');
       if (subTipoCasoIds?.length)   params.subTipoCasoIds = subTipoCasoIds.join(',');
+      for (const [k, v] of Object.entries(panel)) if (v) params[k] = String(v);
       const { data } = await api.get<ApiResponse<any>>('/incidencias/stats', { params });
       return data.data;
     },
+    // Al cambiar filtros se siguen mostrando los datos anteriores hasta que
+    // llegan los nuevos: el panel transiciona en vez de mostrar esqueletos.
+    placeholderData: keepPreviousData,
   });
 }
 
-export function useCreateIncidencia() {
+/** Con una alerta SOS, el servidor guarda la incidencia y recién entonces cierra la alerta. */
+export function useCreateIncidencia(alertaSosId?: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (dto: CreateIncidenciaDto) => {
-      const { data } = await api.post<ApiResponse<Incidencia>>('/incidencias', dto);
+      const ruta = alertaSosId ? `/panico-app/alertas/${alertaSosId}/incidencia` : '/incidencias';
+      const { data } = await api.post<ApiResponse<Incidencia>>(ruta, dto);
       return data.data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: KEYS.all }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEYS.all });
+      if (alertaSosId) qc.invalidateQueries({ queryKey: ['panico'] });
+    },
   });
 }
 
@@ -117,16 +135,23 @@ export interface MapaFilters {
   turno?: 'mañana' | 'tarde' | 'noche';
 }
 
-export function useIncidenciasMapa(filters: MapaFilters = {}) {
+export function useIncidenciasMapa(filters: MapaFilters = {}, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['incidencias', 'mapa', filters],
     queryFn: async () => {
       const params = Object.fromEntries(
         Object.entries(filters).filter(([, v]) => v !== undefined && v !== '')
       );
-      const { data } = await api.get<ApiResponse<Incidencia[]>>('/incidencias/mapa', { params });
-      return data.data ?? [];
+      const { data } = await api.get('/incidencias/mapa', { params });
+      const { puntos, situaciones, tipos } = data.data as Record<'puntos' | 'situaciones' | 'tipos', any[]>;
+      const porId = (filas: any[]) => new Map(filas.map((f) => [f.id, f]));
+      const [s, t] = [porId(situaciones), porId(tipos)];
+      return puntos.map((p) => ({ ...p, situacion: s.get(p.situacionId), tipoCaso: t.get(p.tipoCasoId) })) as Incidencia[];
     },
+    // Al cambiar de fecha, los puntos anteriores siguen hasta que llegan los nuevos
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) => (q.state.status === 'error' ? 10_000 : false),
     staleTime: 30 * 1000,
   });
 }

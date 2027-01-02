@@ -15,6 +15,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ArrowLeft, Save, Phone, MapPin, Clock, Smartphone } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useCreateIncidencia } from '@/hooks/useIncidencias';
+import { useAuthStore } from '@/store/authStore';
+import { useAreas } from '@/hooks/useCasos';
+import { useTurno } from '@/hooks/useTurno';
+import { direccionDe, sinDireccion } from '@/lib/direccion';
+import { unidadesDe } from '@/lib/unidades';
 import {
   useUnidades, useTipoCasosByUnidad, useSubTipoCasosByTipo,
   useMedios, useOperadores, useTipoReportantes,
@@ -56,10 +61,19 @@ const schema = z.object({
 });
 type FormData = z.infer<typeof schema>;
 
+/** Lo que el servidor exige para generar el código. */
+const OBLIGATORIOS: [keyof FormData, string][] = [
+  ['unidadId', 'unidad'], ['tipoCasoId', 'tipo de caso'], ['subTipoCasoId', 'subtipo'], ['severidadId', 'severidad'],
+  ['medioId', 'medio'], ['operadorId', 'operador'], ['tipoReportanteId', 'tipo de reportante'], ['direccion', 'dirección'],
+  ['latitud', 'latitud'], ['longitud', 'longitud'], ['jurisdiccionId', 'jurisdicción'], ['descripcion', 'descripción'],
+];
+
+const CLASIFICACION: (keyof FormData)[] = ['unidadId', 'tipoCasoId', 'subTipoCasoId'];
+
 function SectionTitle({ title }: { title: string }) {
   return (
     <div className="px-5 py-2.5 bg-gray-100 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700">
-      <p className="text-xs font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wide">{title}</p>
+      <p className="text-xs font-bold text-gray-600 dark:text-gray-400">{title}</p>
     </div>
   );
 }
@@ -76,9 +90,8 @@ function Field({ label, children }: { label: React.ReactNode; children: React.Re
 export default function NuevaIncidenciaPage() {
   const router        = useRouter();
   const searchParams  = useSearchParams();
-  const createMutation = useCreateIncidencia();
 
-  // Pre-fill data coming from alertas-sjl ("Crear incidencia")
+  // Pre-fill data coming from Validación general (alerta SOS)
   const prefill = useMemo(() => {
     if (!searchParams) return {};
     return {
@@ -94,6 +107,16 @@ export default function NuevaIncidenciaPage() {
       panicAlertId:      searchParams.get('panicAlertId')     ? parseInt(searchParams.get('panicAlertId')!)     : undefined,
     };
   }, [searchParams]);
+  // Un SOS derivado se registra en el área que lo recibió
+  const { data: areas } = useAreas();
+  const miArea = useAuthStore((s) => s.area);
+  const areaDestino = searchParams?.get('area');
+  const area = areaDestino ? areas?.find((a) => a.nombre === areaDestino) : areas?.find((a) => a.id === miArea?.id);
+  const usaTipos = area?.usaTipos ?? true;
+  const createMutation = useCreateIncidencia(prefill.panicAlertId);
+  // Mientras se llena el formulario, la alerta sigue siendo de quien la abrió
+  const alertaSos = prefill.panicAlertId ? { clase: 'sos' as const, id: prefill.panicAlertId } : undefined;
+  const { ajeno } = useTurno(alertaSos, true);
 
   const [selectedUnidad,      setSelectedUnidad]      = useState<number | undefined>();
   const [selectedTipoCaso,    setSelectedTipoCaso]    = useState<number | undefined>();
@@ -115,7 +138,7 @@ export default function NuevaIncidenciaPage() {
   const [registrando,            setRegistrando]            = useState(false);
   const debounceRef       = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nombreDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { personal: personalGestionate, fuente: gestionateFuente, loading: gestionateLoading, notFound: gestionateNotFound, nombreResults: serenoNombreResults, nombreLoading: serenoNombreLoading, buscarPorDni, buscarPorNombre, seleccionarPorNombre, guardarLocal, limpiar: limpiarGestionate } = useGestionate();
+  const { personal: personalGestionate, loading: gestionateLoading, error: gestionateError, nombreResults: serenoNombreResults, nombreLoading: serenoNombreLoading, buscarPorDni, buscarPorNombre, seleccionar, limpiar: limpiarGestionate } = useGestionate();
   const [jurisdiccionAutoFilled,  setJurisdiccionAutoFilled]  = useState(false);
   const [activeJurisdiccionName,  setActiveJurisdiccionName]  = useState<string | undefined>();
   const geojsonCache = useRef<any>(null);
@@ -161,7 +184,8 @@ export default function NuevaIncidenciaPage() {
     return null;
   }
 
-  const { data: unidades }                                        = useUnidades();
+  const { data: todasUnidades }                                   = useUnidades();
+  const unidades = useMemo(() => unidadesDe(area, areas, todasUnidades), [area, areas, todasUnidades]);
   const { data: tiposCasoFiltrados, isLoading: loadingTipos }    = useTipoCasosByUnidad(selectedUnidad);
   const { data: subTiposFiltrados,  isLoading: loadingSubtipos } = useSubTipoCasosByTipo(selectedTipoCaso);
   const { data: medios }                                          = useMedios();
@@ -193,14 +217,19 @@ export default function NuevaIncidenciaPage() {
   const lat = watch('latitud');
   const lng = watch('longitud');
 
-  // Auto-rellenar nombreReportante cuando se encuentra en Gestionate o local
+  // Fiscalización y Transporte solo tienen la suya
+  const unidadUnica = unidades?.length === 1 ? unidades[0].id : undefined;
   useEffect(() => {
-    if (!personalGestionate || !gestionateFuente) return;
-    const nombre = gestionateFuente === 'LOCAL'
-      ? personalGestionate.nombres
-      : `${personalGestionate.nombres} ${personalGestionate.apellidos}`.trim();
-    setValue('nombreReportante', nombre);
-  }, [personalGestionate, gestionateFuente, setValue]);
+    if (!unidadUnica) return;
+    setValue('unidadId', unidadUnica);
+    setSelectedUnidad(unidadUnica);
+  }, [unidadUnica, setValue]);
+
+  // Auto-rellenar nombreReportante cuando se encuentra en Gestionate
+  useEffect(() => {
+    if (!personalGestionate) return;
+    setValue('nombreReportante', `${personalGestionate.nombres} ${personalGestionate.apellidos}`.trim());
+  }, [personalGestionate, setValue]);
 
   // Sync tipoReportante state when pre-filling from URL (catalog loads after mount)
   useEffect(() => {
@@ -225,32 +254,15 @@ export default function NuevaIncidenciaPage() {
   useEffect(() => {
     if (direccionPrefillDone.current) return;
     if (!prefill.lat || !prefill.lng) return;
-    if (prefill.direccion) {
+    if (!sinDireccion(prefill.direccion)) {
       // Ya tenemos dirección del URL, no geocodificar
       direccionPrefillDone.current = true;
       return;
     }
     direccionPrefillDone.current = true;
     setGeocodingLoading(true);
-    fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${prefill.lat}&lon=${prefill.lng}&accept-language=es`,
-      { headers: { 'Accept-Language': 'es' } },
-    )
-      .then((r) => r.json())
-      .then((json) => {
-        const a = json.address ?? {};
-        const parts: string[] = [];
-        const road = a.road ?? a.pedestrian ?? a.footway ?? a.path ?? '';
-        if (road) parts.push(road);
-        if (a.house_number) parts.push(a.house_number);
-        const area = a.suburb ?? a.neighbourhood ?? a.quarter ?? a.city_district ?? '';
-        if (area) parts.push(area);
-        const city = a.city ?? a.town ?? a.village ?? a.municipality ?? '';
-        if (city && city !== area) parts.push(city);
-        const address = parts.join(', ') || json.display_name || '';
-        if (address) setValue('direccion', address);
-      })
-      .catch(() => {})
+    direccionDe(prefill.lat, prefill.lng)
+      .then((d) => { if (d) setValue('direccion', d); })
       .finally(() => setGeocodingLoading(false));
   }, [prefill.lat, prefill.lng, prefill.direccion]);
 
@@ -283,7 +295,19 @@ export default function NuevaIncidenciaPage() {
       direccion:                v.direccion,
       jurisdiccion:             nombreDe(jurisdicciones, v.jurisdiccionId),
       evidencias:               archivosEvidencia.length,
+      origenPanico:             vieneDePanico,
     };
+  }
+
+  function revisar(v: FormData) {
+    const falta = OBLIGATORIOS
+      .filter(([campo]) => usaTipos || !CLASIFICACION.includes(campo))
+      // Una alerta SOS puede no traer descripción: queda la referencia a la alerta
+      .filter(([campo]) => !(campo === 'descripcion' && prefill.panicAlertId))
+      .filter(([campo]) => v[campo] === undefined || Number.isNaN(v[campo]) || !String(v[campo]).trim())
+      .map(([, nombre]) => nombre);
+    if (falta.length) toast.error(`Falta completar: ${falta.join(', ')}`, { id: 'falta-completar', duration: 6000 });
+    else setPendiente(v);
   }
 
   async function confirmarRegistro() {
@@ -309,10 +333,10 @@ export default function NuevaIncidenciaPage() {
 
     // Adjuntar fuente del reportante cuando es serenazgo
     if (esSerenazgo) {
-      payload.reportanteFuente = gestionateFuente ?? 'MANUAL';
+      payload.reportanteFuente = personalGestionate ? 'GESTIONATE' : 'MANUAL';
     }
 
-    // Vincular con alerta de pánico para que el backend la marque como atendida
+    // Vincular con la alerta SOS de la que nace
     if (prefill.panicAlertId) {
       const sufijo = `\nID Alerta App: #${prefill.panicAlertId}`;
       payload.descripcion = payload.descripcion
@@ -324,17 +348,17 @@ export default function NuevaIncidenciaPage() {
     try {
       inc = await createMutation.mutateAsync(payload);
     } catch (err: any) {
-      const msg = err?.response?.data?.message || 'Error al registrar la incidencia';
-      toast.error(msg);
+      const sinRespuesta = !err?.response && !!prefill.panicAlertId;
+      toast.error(
+        sinRespuesta
+          ? 'No hubo respuesta del servidor. Vuelve a registrar: no se creará dos veces'
+          : [err?.response?.data?.message ?? 'Error al registrar la incidencia'].flat().join('. '),
+        { duration: 8000 },
+      );
       return;
     }
 
-    // 2. Si el sereno fue ingresado manualmente, guardarlo en local para futuras búsquedas
-    if (esSerenazgo && gestionateNotFound && serenoDni && manualNombre.trim()) {
-      await guardarLocal(serenoDni, manualNombre.trim());
-    }
-
-    // 3. Subir evidencias — no crítico, fallo no bloquea navegación
+    // 2. Subir evidencias — no crítico, fallo no bloquea navegación
     let evidenciasError = false;
     for (const archivo of archivosEvidencia) {
       try {
@@ -353,21 +377,18 @@ export default function NuevaIncidenciaPage() {
     } else {
       toast.success(`Incidencia ${inc.codigoIncidencia} registrada`);
     }
-    router.push('/incidencias');
+    router.push(prefill.panicAlertId ? '/validacion' : '/incidencias');
   }
 
   return (
     <div className="max-w-3xl mx-auto pb-8">
 
       {/* Header */}
-      <div className="flex items-center gap-3 mb-6">
-        <Button type="button" variant="ghost" size="icon" onClick={() => router.back()}>
-          <ArrowLeft className="h-5 w-5" />
+      <div className="flex items-center gap-2 mb-4">
+        <Button type="button" variant="ghost" size="sm" onClick={() => router.back()} className="text-gray-600 dark:text-gray-300">
+          <ArrowLeft className="h-4 w-4 mr-1.5" /> Volver
         </Button>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Nueva Incidencia</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Complete los datos para registrar una nueva incidencia</p>
-        </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Complete los datos para registrar la incidencia.</p>
       </div>
 
       <ConfirmarIncidenciaDialog
@@ -378,8 +399,14 @@ export default function NuevaIncidenciaPage() {
         loading={registrando}
       />
 
-      <form onSubmit={handleSubmit(setPendiente, () => toast.error('Revise los campos marcados'))} className="space-y-4">
+      <form onSubmit={handleSubmit(revisar, () => toast.error('Revise los campos marcados'))} className="space-y-4">
         <fieldset disabled={createMutation.isPending || isSubmitting} className="contents">
+
+        {ajeno && (
+          <div role="alert" className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+            <span className="flex-1"><strong>{ajeno}</strong> está atendiendo esta alerta. No podrás registrarla mientras la tenga abierta.</span>
+          </div>
+        )}
 
         {/* Banner: datos pre-cargados desde alerta de pánico */}
         {prefill.origen === 'panico' && (
@@ -398,6 +425,7 @@ export default function NuevaIncidenciaPage() {
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
           <SectionTitle title="Clasificación" />
           <div className="p-5 grid gap-4" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          {usaTipos && <>
           <div style={{ minWidth: 0, width: '100%' }}>
             <Field label="Unidad">
               <Controller name="unidadId" control={control} render={({ field }) => (
@@ -489,6 +517,7 @@ export default function NuevaIncidenciaPage() {
               </div>
             </Field>
             </div>
+          </>}
 
             <div style={{ minWidth: 0, width: '100%' }}>
             <Field label={
@@ -521,7 +550,7 @@ export default function NuevaIncidenciaPage() {
 
         {/* Canal de Reporte */}
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <SectionTitle title="Canal de Reporte" />
+          <SectionTitle title="Canal de reporte" />
           <div className="p-5 grid grid-cols-2 gap-4">
             <Field label="Medio de Comunicación">
               <Controller name="medioId" control={control} render={({ field }) => (
@@ -566,7 +595,7 @@ export default function NuevaIncidenciaPage() {
 
         {/* Datos del Reportante */}
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <SectionTitle title="Datos del Reportante" />
+          <SectionTitle title="Datos del reportante" />
           <div className="p-5 grid grid-cols-2 gap-4">
             <Field label="Tipo de Reportante">
               <Controller name="tipoReportanteId" control={control} render={({ field }) => (
@@ -592,7 +621,7 @@ export default function NuevaIncidenciaPage() {
             </Field>
 
             {esSerenazgo ? (
-              <Field label="Buscar Sereno">
+              <Field label="Buscar personal">
                 <div className="space-y-2">
                   {/* Toggle DNI / Nombre */}
                   <div className="flex border border-gray-200 rounded overflow-hidden text-xs">
@@ -653,7 +682,7 @@ export default function NuevaIncidenciaPage() {
                       </div>
 
                       {/* Encontrado en Gestionate */}
-                      {personalGestionate && gestionateFuente === 'GESTIONATE' && (
+                      {personalGestionate && (
                         <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm">
                           <p className="font-medium text-green-800">
                             {personalGestionate.nombres} {personalGestionate.apellidos}
@@ -662,20 +691,10 @@ export default function NuevaIncidenciaPage() {
                         </div>
                       )}
 
-                      {/* Encontrado en tabla local */}
-                      {personalGestionate && gestionateFuente === 'LOCAL' && (
-                        <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm">
-                          <p className="font-medium text-blue-800">
-                            {personalGestionate.nombres} {personalGestionate.apellidos}
-                          </p>
-                          <p className="text-xs text-blue-500">Registrado localmente</p>
-                        </div>
-                      )}
-
-                      {/* No encontrado en ninguna fuente — ingreso manual */}
-                      {gestionateNotFound && (
+                      {/* No está activo en Gestionate — ingreso manual para no frenar el registro */}
+                      {gestionateError && (
                         <div className="space-y-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-                          <p className="text-xs text-amber-700 font-medium">No encontrado — ingresa el nombre</p>
+                          <p className="text-xs text-amber-700 font-medium">{gestionateError}. Escribe el nombre</p>
                           <Input
                             placeholder="Nombre completo"
                             className="h-8 text-sm bg-white"
@@ -690,7 +709,7 @@ export default function NuevaIncidenciaPage() {
                     </div>
                   )}
 
-                  {/* Búsqueda por Nombre (solo local) */}
+                  {/* Búsqueda por Nombre */}
                   {serenoSearchMode === 'nombre' && (
                     <div className="space-y-1.5">
                       <div className="flex gap-2">
@@ -723,7 +742,7 @@ export default function NuevaIncidenciaPage() {
                               type="button"
                               className="w-full text-left px-3 py-2 text-sm hover:bg-blue-50 transition-colors"
                               onClick={() => {
-                                seleccionarPorNombre(s);
+                                seleccionar(s);
                                 const nombreCompleto = `${s.nombres} ${s.apellidos}`.trim();
                                 setValue('nombreReportante', nombreCompleto);
                                 setSerenoNombreQuery(nombreCompleto);
@@ -740,8 +759,8 @@ export default function NuevaIncidenciaPage() {
                         </div>
                       )}
 
-                      {/* Sereno seleccionado */}
-                      {personalGestionate && gestionateFuente === 'LOCAL' && (
+                      {/* Persona seleccionada */}
+                      {personalGestionate && (
                         <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm">
                           <p className="font-medium text-blue-800">
                             {personalGestionate.nombres} {personalGestionate.apellidos}
@@ -755,7 +774,7 @@ export default function NuevaIncidenciaPage() {
                       )}
 
                       {serenoNombreQuery.length >= 2 && !serenoNombreLoading && serenoNombreResults.length === 0 && !personalGestionate && (
-                        <p className="text-xs text-gray-400 px-1">Sin resultados en la tabla local</p>
+                        <p className="text-xs text-gray-400 px-1">Sin personal activo con ese nombre en Gestionate</p>
                       )}
                     </div>
                   )}
@@ -787,7 +806,7 @@ export default function NuevaIncidenciaPage() {
 
         {/* Ubicación */}
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <SectionTitle title="Ubicación del Incidente" />
+          <SectionTitle title="Ubicación del incidente" />
           <div className="p-5 space-y-4">
             <Field label="Dirección">
               <div className="relative">
@@ -909,7 +928,7 @@ export default function NuevaIncidenciaPage() {
 
         {/* Clasificación Final */}
         <div className="bg-white dark:bg-gray-900 rounded shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <SectionTitle title="Clasificación Final" />
+          <SectionTitle title="Clasificación final" />
           <div className="p-5 grid grid-cols-2 gap-4">
             <Field label={
               <span className="flex items-center gap-1.5">
@@ -935,9 +954,12 @@ export default function NuevaIncidenciaPage() {
               )} />
             </Field>
 
-            <Field label="Estado inicial">
+            <Field label="Estado">
               <Controller name="situacionId" control={control} render={({ field }) => (
-                <Select onValueChange={(v) => field.onChange(Number(v))}>
+                <Select
+                  value={String(field.value ?? estados?.find((e) => e.descripcion === 'ATENDIDA')?.id ?? '')}
+                  onValueChange={(v) => v && field.onChange(Number(v))} // al cargar la lista avisa vacío
+                >
                   <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                   <SelectContent>
                     {estados?.map((e: CatalogoItem) => <SelectItem key={e.id} value={String(e.id)}>{e.descripcion}</SelectItem>)}
@@ -956,7 +978,7 @@ export default function NuevaIncidenciaPage() {
           <Button
             type="submit"
             className="bg-green-600 hover:bg-green-700 min-w-40"
-            disabled={createMutation.isPending || isSubmitting}
+            disabled={createMutation.isPending || isSubmitting || !!ajeno}
           >
             {createMutation.isPending || isSubmitting ? (
               <span className="flex items-center gap-2">

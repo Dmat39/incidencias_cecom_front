@@ -1,5 +1,6 @@
 'use client';
 
+import { direccionDe } from '@/lib/direccion';
 import { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Polygon, Tooltip, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -29,29 +30,6 @@ interface JurisdiccionFeature {
   };
 }
 
-async function reverseGeocode(lat: number, lng: number): Promise<string> {
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=es`,
-      { headers: { 'Accept-Language': 'es' } }
-    );
-    if (!res.ok) return '';
-    const json = await res.json();
-    const a = json.address ?? {};
-    const parts: string[] = [];
-    const road = a.road ?? a.pedestrian ?? a.footway ?? a.path ?? '';
-    if (road) parts.push(road);
-    if (a.house_number) parts.push(a.house_number);
-    const area = a.suburb ?? a.neighbourhood ?? a.quarter ?? a.city_district ?? '';
-    if (area) parts.push(area);
-    const city = a.city ?? a.town ?? a.village ?? a.municipality ?? '';
-    if (city && city !== area) parts.push(city);
-    return parts.join(', ') || json.display_name || '';
-  } catch {
-    return '';
-  }
-}
-
 interface ClickHandlerProps {
   onSelect: (lat: number, lng: number, address: string) => void;
   onLoading: (loading: boolean) => void;
@@ -62,7 +40,7 @@ function ClickHandler({ onSelect, onLoading }: ClickHandlerProps) {
     async click(e) {
       const { lat, lng } = e.latlng;
       onLoading(true);
-      const address = await reverseGeocode(lat, lng);
+      const address = await direccionDe(lat, lng);
       onLoading(false);
       onSelect(lat, lng, address);
     },

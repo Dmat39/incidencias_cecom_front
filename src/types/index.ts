@@ -17,7 +17,6 @@ export interface UsuarioAuth {
   nombres?: string;
   apellidos?: string;
   roles: string[];
-  jurisdiccionesAsignadas?: number[];
 }
 
 export interface AuthState {
@@ -110,23 +109,49 @@ export interface CreateSerenoDto {
 
 // ─── USUARIO ──────────────────────────────────────────────────────────────────
 
+export interface Area {
+  id: number;
+  codigo: string;
+  nombre: string;
+  /** Clasifica con tipo y subtipo */
+  usaTipos: boolean;
+  /** Unidad con la que se registran sus incidencias */
+  unidadId?: number | null;
+}
+
 export interface Usuario {
   id: number;
+  areaId?: number;
+  area?: Area;
   username?: string;
   email?: string;
   nombres?: string;
   apellidos?: string;
   habilitado?: boolean;
+  /** Sin DNI: cuenta anterior a Gestionate, falta vincularla */
+  dni?: string | null;
+  /** Gerentes y subgerentes que no están en Gestionate: entran sin DNI */
+  cargoAutoridad?: string | null;
+  /** Persona nueva que aún no está en Gestionate: entra mientras se vincula */
+  dniPendiente?: string | null;
+  personal?: { estado: string; cargo: string; subgerencia: string } | null;
   roles?: { rol: { id: number; nombre: string } }[];
+  enLinea?: boolean;
+  ultimoIngreso?: string | null;
   createdAt?: string;
 }
 
 export interface CreateUsuarioDto {
+  dni?: string;
+  cargoAutoridad?: string | null;
+  dniPendiente?: string;
   username: string;
   email: string;
   password: string;
   nombres?: string;
   apellidos?: string;
+  areaId?: number;
+  habilitado?: boolean;
   roles?: string[];
 }
 
@@ -147,6 +172,7 @@ export interface Evidencia {
 export type TipoMotos = 'ANTIGUAS' | 'NUEVAS' | 'AMBAS';
 
 export interface Incidencia {
+  areaId: number;
   id: number;
   codigoIncidencia?: string;
   // Clasificación
@@ -253,9 +279,11 @@ export interface FilterIncidenciaDto {
   fechaInicio?: string;
   fechaFin?: string;
   situacionId?: number;
+  areaId?: number;
   unidadId?: number;
   jurisdiccionId?: number;
   severidadId?: number;
+  medioId?: number;
   tipoCasoId?: number;
   subTipoCasoId?: number;
   page?: number;
