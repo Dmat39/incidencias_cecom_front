@@ -192,6 +192,11 @@ export default function GlobalPanicoNotifier() {
       if (por === useAuthStore.getState().user?.username) return;
       avisar({ id: `${clase}-${id}`, titulo: `Derivado a ${area}: ${titulo}`, detalle: motivo, href: `/validacion?abrir=${clase}-${id}`, urgente });
     },
+    'correo-derivado': ({ clase, id, destino, enviado, omitidos }: Caso & { destino: string; enviado: boolean; omitidos: number }) => {
+      qc.invalidateQueries({ queryKey: ['panico', 'caso', clase, id] });
+      if (!enviado) toast.error(`No salió el correo a ${destino}. Vuelve a derivar el caso ${clase === 'sos' ? 'SOS' : 'reporte'} #${id}`, { duration: 15000 });
+      else if (omitidos) toast.error(`${omitidos} archivo(s) no se adjuntaron al correo por su tamaño`, { duration: 7000 });
+    },
     'caso-asignado': ({ incidenciaId, codigo, area, por }: Asignado) => {
       const { user, modulosPermitidos } = useAuthStore.getState();
       if (por === user?.username || !modulosPermitidos.includes('incidencias')) return;

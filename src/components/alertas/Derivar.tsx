@@ -17,8 +17,9 @@ const MEDIOS = {
 } as const;
 const CAMPO = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100';
 
+const CORREO = { ENVIANDO: 'Enviando el correo a', ENVIADO: 'Enviado por correo a', FALLIDO: 'No salió el correo a' } as const;
 const texto = (d: Derivacion) =>
-  d.medio === 'AREA' ? `Pasó a ${d.destino}` : d.medio === 'CORREO' ? `Enviado por correo a ${d.destino}` : `Preparado por WhatsApp para ${d.destino}`;
+  d.medio === 'AREA' ? `Pasó a ${d.destino}` : d.medio === 'CORREO' ? `${CORREO[d.estado]} ${d.destino}` : `Preparado por WhatsApp para ${d.destino}`;
 
 /** Botón para enviar el caso a otra área, por correo o por WhatsApp. */
 export default function Derivar({ caso, soloVer, onCambioDeArea }: { caso: Caso; soloVer: boolean; onCambioDeArea: () => void }) {
@@ -43,7 +44,7 @@ export function HistoriaDerivaciones({ caso }: { caso: Caso }) {
       {hechas.map((d) => (
         <div key={d.id} className="text-xs text-gray-600 dark:text-gray-400">
           <p className="break-words text-sm text-gray-800 dark:text-gray-100">{d.motivo}</p>
-          <p><strong>{texto(d)}</strong>, {new Date(d.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' })} por {d.derivadoPor}</p>
+          <p><strong className={d.estado === 'FALLIDO' ? 'text-red-600 dark:text-red-400' : ''}>{texto(d)}</strong>, {new Date(d.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' })} por {d.derivadoPor}</p>
         </div>
       ))}
     </div>
@@ -75,8 +76,7 @@ function Ventana({ caso, onClose, onCambioDeArea }: { caso: Caso; onClose: () =>
         else window.location.href = r.url;
         toast.success('Falta tocar Enviar en WhatsApp', { duration: 6000 });
       } else if (r.enviadoA) {
-        toast.success(`Correo enviado a ${r.enviadoA}`);
-        if (r.omitidos) toast.error(`${r.omitidos} archivo(s) no se adjuntaron`, { duration: 7000 });
+        toast.success(`Derivado: el correo va en camino a ${r.enviadoA}`);
       } else {
         toast.success(`El caso pasó a ${r.area}: ${rolVisible([r.rol!])}`);
       }

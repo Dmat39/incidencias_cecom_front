@@ -12,6 +12,8 @@ export interface Derivacion {
   destino: string;
   motivo: string;
   derivadoPor: string;
+  /** Solo cambia en los correos: salen en segundo plano */
+  estado: 'ENVIANDO' | 'ENVIADO' | 'FALLIDO';
   createdAt: string;
 }
 /** Un área y los roles que atienden sus casos */
@@ -47,6 +49,8 @@ export function useDerivaciones(caso: Caso) {
   return useQuery({
     queryKey: [...RAIZ, caso.clase, caso.id, 'derivaciones'],
     queryFn: async () => (await api.get(`${ruta(caso)}/derivaciones`)).data.data as Derivacion[],
+    // Respaldo del aviso en vivo
+    refetchInterval: (q) => (q.state.data?.some((d) => d.estado === 'ENVIANDO') ? 5_000 : false),
   });
 }
 
@@ -61,7 +65,7 @@ export function useDerivar(caso: Caso) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (dto: DatosDerivar) =>
-      (await api.post(`${ruta(caso)}/derivar`, dto)).data.data as { area?: string; rol?: string; url?: string; enviadoA?: string; omitidos?: number },
+      (await api.post(`${ruta(caso)}/derivar`, dto)).data.data as { area?: string; rol?: string; url?: string; enviadoA?: string },
     onSuccess: () => {
       for (const k of ['caso', 'historial', 'por-validar']) qc.invalidateQueries({ queryKey: ['panico', k] });
     },
