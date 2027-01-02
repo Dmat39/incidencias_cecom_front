@@ -7,6 +7,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Incidencia } from '@/types';
 import { formatDate } from '@/lib/date';
+import { useAreas } from '@/hooks/useCasos';
 import type { CamaraCercana } from '@/hooks/useCamarasCercanas';
 
 // Fix default Leaflet icons
@@ -61,6 +62,17 @@ function SetView({ center, zoom }: { center: [number, number]; zoom: number }) {
   return null;
 }
 
+/** Leaflet no nota cuando se oculta un panel o el menú: sin esto queda una franja sin mapa */
+function AjustarTamano() {
+  const map = useMap();
+  useEffect(() => {
+    const obs = new ResizeObserver(() => map.invalidateSize({ animate: false }));
+    obs.observe(map.getContainer());
+    return () => obs.disconnect();
+  }, [map]);
+  return null;
+}
+
 function createCameraIcon(tipo: 'municipal' | 'vecinal') {
   const color = tipo === 'municipal' ? '#3b82f6' : '#8b5cf6';
   return L.divIcon({
@@ -83,6 +95,8 @@ function createCameraIcon(tipo: 'municipal' | 'vecinal') {
 
 function DetallePunto({ inc }: { inc: Incidencia }) {
   const router = useRouter();
+  const { data: areas } = useAreas();
+  const area = areas?.find((a) => a.id === inc.areaId)?.nombre;
   const style = getMarkerStyle(inc.situacion?.descripcion);
   return (
     <div style={{ fontFamily: 'inherit', fontSize: 13 }}>
@@ -97,6 +111,11 @@ function DetallePunto({ inc }: { inc: Incidencia }) {
       </p>
 
       {/* Detalles */}
+      {area && (
+        <p style={{ fontSize: 11, color: '#6b7280', marginBottom: 3 }}>
+          Área: {area}
+        </p>
+      )}
       {inc.unidad?.descripcion && (
         <p style={{ fontSize: 11, color: '#6b7280', marginBottom: 3 }}>
           Unidad: {inc.unidad.descripcion}
@@ -167,7 +186,8 @@ function PuntosDibujados({ incidencias }: { incidencias: Incidencia[] }) {
   const [elegida, setElegida] = useState<Incidencia | null>(null);
 
   useEffect(() => {
-    setElegida(null);
+    // Si llega una incidencia nueva, el detalle que se está leyendo no se cierra
+    setElegida((e) => (e && incidencias.find((i) => i.id === e.id)) ?? null);
     const renderer = L.canvas({ padding: 0.3 });
     const capa = L.layerGroup();
     for (const inc of incidencias) {
@@ -213,6 +233,7 @@ export default function MapView({ incidencias, center, zoom = 13, camaras, radio
       zoomControl={false}
     >
       <ZoomControl position="bottomright" />
+      <AjustarTamano />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

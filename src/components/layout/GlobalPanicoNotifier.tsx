@@ -153,7 +153,7 @@ export default function GlobalPanicoNotifier() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendientes, dataUpdatedAt, turnosCargados]);
 
-  const actualizar = () => refrescarPronto(qc, ['panico', 'por-validar'], ['panico', 'historial'], ['panico', 'caso'], ['panico', 'stats']);
+  const actualizar = () => refrescarPronto(qc, ['panico', 'por-validar'], ['panico', 'historial'], ['panico', 'caso'], ['panico', 'stats'], ['panico', 'subgerencias']);
 
   useSocket({
     'reporte-app-actualizado': ({ reporteId, estado }: { reporteId?: number; estado?: string }) => {
@@ -194,6 +194,7 @@ export default function GlobalPanicoNotifier() {
     },
     'correo-derivado': ({ clase, id, destino, enviado, omitidos }: Caso & { destino: string; enviado: boolean; omitidos: number }) => {
       qc.invalidateQueries({ queryKey: ['panico', 'caso', clase, id] });
+      qc.invalidateQueries({ queryKey: ['panico', 'subgerencias'] });
       if (!enviado) toast.error(`No salió el correo a ${destino}. Vuelve a derivar el caso ${clase === 'sos' ? 'SOS' : 'reporte'} #${id}`, { duration: 15000 });
       else if (omitidos) toast.error(`${omitidos} archivo(s) no se adjuntaron al correo por su tamaño`, { duration: 7000 });
     },
