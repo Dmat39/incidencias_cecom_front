@@ -23,12 +23,14 @@ function retrasoPara(centro: number) {
  */
 // `ancho` × `altoImagen`: tamaño real del archivo (para la proporción).
 const FUENTES = [
-  { id: 'alerta-sjl',    nombre: 'Alerta SJL: botón de pánico', ext: 'png', ancho: 335,  altoImagen: 96,  alto: 32 },
+  { id: 'alerta-sjl',    nombre: 'Alerta SJL: botón de pánico', ext: 'svg', ancho: 1920, altoImagen: 320, alto: 20 },
   { id: 'cecom',         nombre: 'CECOM',                       ext: 'svg', ancho: 505,  altoImagen: 134, alto: 20 },
   { id: 'serenazgo',     nombre: 'Serenazgo',                   ext: 'png', ancho: 501,  altoImagen: 96,  alto: 22 },
   { id: 'fiscalizacion', nombre: 'Fiscalización',               ext: 'svg', ancho: 1043, altoImagen: 144, alto: 19 },
   { id: 'transporte',    nombre: 'Transporte',                  ext: 'png', ancho: 772,  altoImagen: 96,  alto: 16 },
 ];
+/** Lo que ocupan todos juntos a tamaño completo: si no hay espacio, se achican parejo en vez de cortarse. */
+const ANCHO_LOGOS = FUENTES.reduce((s, f) => s + (f.alto * f.ancho) / f.altoImagen, 0);
 
 export default function FuentesBanner() {
   const capsula = useRef<HTMLDivElement>(null);
@@ -53,7 +55,7 @@ export default function FuentesBanner() {
   }, []);
 
   return (
-    <div className="hidden xl:flex flex-1 items-center justify-center px-4 min-w-0 [--escala:0.85] 2xl:[--escala:1]">
+    <div className="hidden xl:flex flex-1 items-center justify-center px-4 min-w-0 [container-type:inline-size] [--resto:242px] 2xl:[--resto:288px]">
       <div
         className="relative overflow-hidden flex items-center gap-4 2xl:gap-5 rounded-full border border-green-200 dark:border-white/[0.07] bg-gradient-to-r from-green-50 via-white to-green-50/60 dark:from-white/[0.03] dark:via-white/[0.03] dark:to-white/[0.03] shadow-[0_2px_10px_-4px_rgba(22,163,74,0.35)] dark:shadow-none pl-1.5 pr-6 py-1.5"
         aria-label="Nuestros aliados"
@@ -64,7 +66,7 @@ export default function FuentesBanner() {
             Nuestros<br />aliados
           </span>
         </span>
-        <div ref={capsula} className="relative flex items-center gap-6 2xl:gap-8 px-1">
+        <div ref={capsula} className="relative flex items-center gap-4 2xl:gap-6 px-1">
           {/* Destello: recorre solo los logos, no la etiqueta */}
           <span className="aliados-barrido pointer-events-none absolute -inset-y-3 left-0 w-1/5" aria-hidden />
           {FUENTES.map((f, i) => (
@@ -73,7 +75,7 @@ export default function FuentesBanner() {
               title={f.nombre}
               data-aliado
               className="aliados-logo shrink-0"
-              style={{ height: `calc(${f.alto}px * var(--escala))`, animationDelay: `${retrasos[i].toFixed(2)}s` }}
+              style={{ height: `min(${f.alto}px, calc((100cqw - var(--resto)) * ${(f.alto / ANCHO_LOGOS).toFixed(5)}))`, animationDelay: `${retrasos[i].toFixed(2)}s` }}
             >
               <Image
                 src={`/fuentes/${f.id}-claro.${f.ext}`}

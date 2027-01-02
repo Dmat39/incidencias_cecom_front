@@ -11,7 +11,7 @@ import { useSocketConectado } from '@/hooks/useSocketConectado';
 import { iniciales, nombreVisible, rolVisible } from '@/lib/usuario';
 
 const routeLabels: Record<string, string> = {
-  '/dashboard': 'Centro de Monitoreo',
+  '/dashboard': 'Dashboard',
   '/incidencias/nueva': 'Nueva incidencia',
   '/incidencias': 'Registro general de incidencias',
   '/mapa': 'Mapa en vivo',
@@ -19,7 +19,7 @@ const routeLabels: Record<string, string> = {
   '/roles': 'Roles y módulos',
   '/catalogos': 'Catálogos',
   '/reportes': 'Reportes',
-  '/metricas': 'Métricas de operadores',
+  '/metricas': 'Top vigilantes',
   '/auditoria': 'Logs del sistema',
   '/validacion': 'Validación general',
 };

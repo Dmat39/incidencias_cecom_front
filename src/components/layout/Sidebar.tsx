@@ -24,7 +24,7 @@ import {
 import Image from 'next/image';
 
 const navItems = [
-  { href: '/dashboard',   label: 'Panel general', icon: LayoutDashboard, modulo: 'dashboard' },
+  { href: '/dashboard',   label: 'Dashboard',     icon: LayoutDashboard, modulo: 'dashboard' },
   { href: '/validacion',  label: 'Validación general', icon: ClipboardCheck, modulo: 'alertas' },
   { href: '/incidencias', label: 'Registro general', icon: AlertTriangle,   modulo: 'incidencias' },
   { href: '/mapa',        label: 'Mapa en vivo',  icon: Map,             modulo: 'mapa' },
@@ -32,7 +32,7 @@ const navItems = [
   { href: '/roles',       label: 'Roles',         icon: ShieldCheck,     modulo: 'usuarios' },
   { href: '/catalogos',   label: 'Catálogos',     icon: BookOpen,        modulo: 'catalogos' },
   { href: '/reportes',    label: 'Reportes',      icon: FileBarChart,    modulo: 'reportes' },
-  { href: '/metricas',    label: 'Métricas',      icon: BarChart2,       modulo: 'metricas' },
+  { href: '/metricas',    label: 'Top vigilantes', icon: BarChart2,       modulo: 'metricas' },
 ];
 
 // Al final del menú, separado: solo lo ven los administradores del sistema
@@ -84,11 +84,11 @@ export default function Sidebar() {
           <Image src="/marca/sjl.png" alt="Municipalidad de San Juan de Lurigancho" width={SJL_ANCHO} height={96}
             className="h-5 w-auto shrink-0" priority />
         ) : (
-          <div className="h-12">
-            <Image src="/marca/incidencias-claro.png" alt="Gestión de Incidencias" width={451} height={128}
-              className="h-full w-auto dark:hidden" priority />
-            <Image src="/marca/incidencias-oscuro.png" alt="Gestión de Incidencias" width={451} height={128}
-              className="hidden h-full w-auto dark:block" priority />
+          <div className="mx-auto w-[172px]">
+            <Image src="/marca/gestion-incidencias-claro.png" alt="Gestión de Incidencias" width={349} height={88}
+              className="h-auto w-full dark:hidden" priority />
+            <Image src="/marca/gestion-incidencias-oscuro.png" alt="Gestión de Incidencias" width={349} height={88}
+              className="hidden h-auto w-full dark:block" priority />
           </div>
         )}
       </div>

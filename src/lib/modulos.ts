@@ -5,14 +5,14 @@ export const moduloVigente = (nombre: string) => !MODULOS_RETIRADOS.includes(nom
 
 /** Nombre visible de cada módulo y qué permite, en el orden del menú. */
 export const MODULOS: { key: string; label: string; detalle: string }[] = [
-  { key: 'dashboard',   label: 'Panel general',      detalle: 'Ver el resumen del día' },
+  { key: 'dashboard',   label: 'Dashboard',          detalle: 'Ver el resumen del día' },
   { key: 'alertas',     label: 'Validación general', detalle: 'Ver lo que llega de la app para validarlo' },
   { key: 'incidencias', label: 'Registro general',   detalle: 'Ver las incidencias de su área' },
   { key: 'mapa',        label: 'Mapa en vivo',       detalle: 'Ver el mapa' },
   { key: 'usuarios',    label: 'Usuarios',           detalle: 'Crear y editar cuentas de su área' },
   { key: 'catalogos',   label: 'Catálogos',          detalle: 'Editar tipos, subtipos y listas' },
   { key: 'reportes',    label: 'Reportes',           detalle: 'Descargar reportes' },
-  { key: 'metricas',    label: 'Métricas',           detalle: 'Ver el rendimiento de los operadores' },
+  { key: 'metricas',    label: 'Top vigilantes',     detalle: 'Ver el rendimiento de los operadores' },
   { key: 'auditoria',   label: 'Logs',               detalle: 'Ver quién hizo qué' },
 ];
 
