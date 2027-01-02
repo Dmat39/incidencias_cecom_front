@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRightLeft, Building2, Loader2, Mail, MessageCircle } from 'lucide-react';
+import { ArrowRightLeft, Building2, Loader2, Mail, MessageCircle, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useDerivaciones, useDerivar, useDestinos, type Caso, type Derivacion } from '@/hooks/useCasos';
+import { useAreasDerivacion } from '@/hooks/useAreasDerivacion';
 import { useAuthStore } from '@/store/authStore';
 import { rolVisible } from '@/lib/usuario';
 import { cn } from '@/lib/utils';
@@ -11,7 +12,8 @@ import { BotonCaso } from './MarcoCaso';
 
 const MIN_MOTIVO = 5;
 const MEDIOS = {
-  AREA: { label: 'Otra área', icono: Building2 },
+  SUBGERENCIA: { label: 'Áreas', icono: Building2 },
+  AREA: { label: 'Roles', icono: Users },
   CORREO: { label: 'Correo', icono: Mail },
   WHATSAPP: { label: 'WhatsApp', icono: MessageCircle },
 } as const;
@@ -21,7 +23,7 @@ const CORREO = { ENVIANDO: 'Enviando el correo a', ENVIADO: 'Enviado por correo 
 const texto = (d: Derivacion) =>
   d.medio === 'AREA' ? `Pasó a ${d.destino}` : d.medio === 'CORREO' ? `${CORREO[d.estado]} ${d.destino}` : `Preparado por WhatsApp para ${d.destino}`;
 
-/** Botón para enviar el caso a otra área, por correo o por WhatsApp. */
+/** Botón para enviar el caso a una subgerencia, a otro rol, a un correo o por WhatsApp. */
 export default function Derivar({ caso, soloVer, onCambioDeArea }: { caso: Caso; soloVer: boolean; onCambioDeArea: () => void }) {
   const puede = useAuthStore((s) => s.acciones.includes('derivar')) && !soloVer;
   const [abierto, setAbierto] = useState(false);
@@ -54,13 +56,14 @@ export function HistoriaDerivaciones({ caso }: { caso: Caso }) {
 function Ventana({ caso, onClose, onCambioDeArea }: { caso: Caso; onClose: () => void; onCambioDeArea: () => void }) {
   const { data: destinos } = useDestinos(caso);
   const derivar = useDerivar(caso);
-  const [medio, setMedio] = useState<keyof typeof MEDIOS>('AREA');
+  const [medio, setMedio] = useState<keyof typeof MEDIOS>('SUBGERENCIA');
+  const [subgerencia, setSubgerencia] = useState<{ id: number; correos: string[] }>();
   const [destino, setDestino] = useState<{ areaId: number; rolId: number }>();
   const [correo, setCorreo] = useState('');
   const [celular, setCelular] = useState('');
   const [motivo, setMotivo] = useState('');
   const [incluirContacto, setIncluirContacto] = useState(false);
-  const destinoListo = medio === 'AREA' ? !!destino : medio === 'CORREO' ? /^\S+@\S+\.\S{2,}$/.test(correo) : /^9\d{8}$/.test(celular);
+  const destinoListo = medio === 'SUBGERENCIA' ? !!subgerencia?.correos.length : medio === 'AREA' ? !!destino : medio === 'CORREO' ? /^\S+@\S+\.\S{2,}$/.test(correo) : /^9\d{8}$/.test(celular);
   const listo = destinoListo && motivo.trim().length >= MIN_MOTIVO;
 
   const enviar = async () => {
@@ -69,7 +72,10 @@ function Ventana({ caso, onClose, onCambioDeArea }: { caso: Caso; onClose: () =>
     try {
       const r = await derivar.mutateAsync({
         medio, motivo: motivo.trim(),
-        ...(medio === 'AREA' ? destino : { incluirContacto, ...(medio === 'CORREO' ? { correo } : { celular }) }),
+        ...(medio === 'AREA' ? destino : {
+          incluirContacto,
+          ...(medio === 'SUBGERENCIA' ? { subgerenciaId: subgerencia!.id, correos: subgerencia!.correos } : medio === 'CORREO' ? { correo } : { celular }),
+        }),
       });
       if (r.url) {
         if (chat) chat.location.href = r.url;
@@ -92,7 +98,7 @@ function Ventana({ caso, onClose, onCambioDeArea }: { caso: Caso; onClose: () =>
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Derivar caso">
       <div className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-gray-900">
         <p className="font-bold text-gray-800 dark:text-gray-100">Derivar caso</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           {(Object.keys(MEDIOS) as (keyof typeof MEDIOS)[]).map((m) => {
             const { label, icono: Icono } = MEDIOS[m];
             return (
@@ -106,6 +112,7 @@ function Ventana({ caso, onClose, onCambioDeArea }: { caso: Caso; onClose: () =>
           })}
         </div>
 
+        {medio === 'SUBGERENCIA' && <Subgerencias elegida={subgerencia} onElegir={setSubgerencia} />}
         {medio === 'AREA' && (
           <div className="space-y-2">
             {!destinos && <div className="h-28 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />}
@@ -164,6 +171,46 @@ function Ventana({ caso, onClose, onCambioDeArea }: { caso: Caso; onClose: () =>
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Un clic en el área marca todos sus correos; se puede quitar a quien no corresponda. */
+function Subgerencias({ elegida, onElegir }: { elegida?: { id: number; correos: string[] }; onElegir: (e: { id: number; correos: string[] }) => void }) {
+  const { data: areas, isError } = useAreasDerivacion();
+  if (isError) return <p className="text-sm text-red-600 dark:text-red-400">No se pudieron cargar las áreas. Cierra y vuelve a abrir.</p>;
+  if (!areas) return <div className="h-40 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />;
+  if (!areas.length) return <p className="text-sm text-gray-500 dark:text-gray-400">No hay áreas registradas.</p>;
+  return (
+    <div className="space-y-2">
+      {areas.map((a) => {
+        const activa = elegida?.id === a.id;
+        const marcados = activa ? elegida.correos : [];
+        return (
+          <div key={a.id} className={cn('rounded-lg border', activa ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40' : 'border-gray-300 dark:border-gray-600', !a.correos.length && 'opacity-50')}>
+            <button disabled={!a.correos.length} aria-pressed={activa} onClick={() => onElegir({ id: a.id, correos: a.correos })}
+              className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left"
+            >
+              <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{a.nombre}</span>
+              <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
+                {!a.correos.length ? 'Sin correos' : activa ? `${marcados.length} de ${a.correos.length}` : a.correos.length === 1 ? '1 correo' : `${a.correos.length} correos`}
+              </span>
+            </button>
+            {activa && (
+              <div className="space-y-1.5 border-t border-blue-200 px-3 py-2 dark:border-blue-900">
+                {a.correos.map((c) => (
+                  <label key={c} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                    <input type="checkbox" checked={marcados.includes(c)}
+                      onChange={(e) => onElegir({ id: a.id, correos: a.correos.filter((x) => (x === c ? e.target.checked : marcados.includes(x))) })}
+                    />
+                    <span className="break-all">{c}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

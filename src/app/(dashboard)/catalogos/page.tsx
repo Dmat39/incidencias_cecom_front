@@ -1,6 +1,7 @@
 'use client';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import AreasDerivacion from '@/components/catalogos/AreasDerivacion';
 import CatalogoTable from '@/components/catalogos/CatalogoTable';
 import {
   useUnidades, useTipoCasos, useSubTipoCasos, useJurisdicciones,
@@ -56,12 +57,18 @@ export default function CatalogosPage() {
               {cat.label}
             </TabsTrigger>
           ))}
+          <TabsTrigger value="areas-derivacion" className="text-xs text-gray-600 dark:text-gray-300 data-[state=active]:bg-green-600 data-[state=active]:text-white data-[state=inactive]:hover:bg-gray-200 dark:data-[state=inactive]:hover:bg-gray-700">
+            Áreas para derivar
+          </TabsTrigger>
         </TabsList>
         {catalogs.map((cat) => (
           <TabsContent key={cat.value} value={cat.value} className="flex-1 min-h-0 data-[state=active]:flex flex-col">
             <CatalogoTabContent cat={cat} />
           </TabsContent>
         ))}
+        <TabsContent value="areas-derivacion" className="flex-1 min-h-0 data-[state=active]:flex flex-col">
+          <AreasDerivacion />
+        </TabsContent>
       </Tabs>
     </div>
   );

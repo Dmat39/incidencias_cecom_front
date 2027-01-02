@@ -23,7 +23,10 @@ export interface Destino {
   roles: { id: number; nombre: string; personas: number; actual: boolean }[];
 }
 export interface DatosDerivar {
-  medio: Derivacion['medio'];
+  /** SUBGERENCIA sale por correo: en el historial queda como CORREO */
+  medio: Derivacion['medio'] | 'SUBGERENCIA';
+  subgerenciaId?: number;
+  correos?: string[];
   areaId?: number;
   rolId?: number;
   correo?: string;
