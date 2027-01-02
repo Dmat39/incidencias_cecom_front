@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Bell, Mail, Volume2, VolumeX } from 'lucide-react';
+import { Bell, Mail, UserPlus, Volume2, VolumeX } from 'lucide-react';
 import CorreosPorAprobar from '@/components/usuarios/CorreosPorAprobar';
+import PorVincular from '@/components/usuarios/PorVincular';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { CLAVE_CORREOS, useCorreosPorAprobar } from '@/hooks/useCorreosPorAprobar';
+import { usePorVincular } from '@/hooks/usePorVincular';
 import { useSocket } from '@/hooks/useSocket';
 import { permitirSonido, sonar, useAvisos } from '@/lib/alarma';
 import { useTurnos } from '@/lib/turnos';
@@ -16,16 +18,18 @@ import { cn } from '@/lib/utils';
 const BOTON = 'relative rounded-md p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-300';
 const hora = (ms: number) => new Date(ms).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: false });
 
-/** Casos sin abrir y correos del personal por aprobar, y el sonido de las alarmas. */
+/** Casos sin abrir, correos del personal por aprobar y personas sin vincular, y el sonido de las alarmas. */
 export default function Campana() {
   const router = useRouter();
   const qc = useQueryClient();
   const [abierta, setAbierta] = useState(false);
   const [correos, setCorreos] = useState(false);
+  const [vincular, setVincular] = useState(false);
   const { avisos, sonido, bloqueado, quitar, vaciar } = useAvisos();
   const turnos = useTurnos((s) => s.turnos);
   const { data: pedidos = [] } = useCorreosPorAprobar();
-  const total = avisos.length + pedidos.length;
+  const { data: sinVincular = [] } = usePorVincular();
+  const total = avisos.length + pedidos.length + sinVincular.length;
   const actualizar = () => qc.invalidateQueries({ queryKey: CLAVE_CORREOS });
 
   useSocket({
@@ -75,6 +79,12 @@ export default function Campana() {
               <span className="text-sm font-medium">{pedidos.length === 1 ? '1 correo por aprobar' : `${pedidos.length} correos por aprobar`}</span>
             </button>
           )}
+          {sinVincular.length > 0 && (
+            <button onClick={() => { setAbierta(false); setVincular(true); }} className="flex items-center gap-3 border-b border-gray-100 px-4 py-3 text-left hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800">
+              <UserPlus className="h-4 w-4 shrink-0 text-amber-600" />
+              <span className="text-sm font-medium">{sinVincular.length === 1 ? '1 persona sin vincular' : `${sinVincular.length} personas sin vincular`}</span>
+            </button>
+          )}
           <div className="max-h-80 overflow-y-auto">
             {avisos.map((a) => (
               <button
@@ -94,6 +104,7 @@ export default function Campana() {
           </div>
         </PopoverContent>
       </Popover>
+      {vincular && <PorVincular onClose={() => setVincular(false)} />}
       {correos && <CorreosPorAprobar onClose={() => setCorreos(false)} />}
     </>
   );

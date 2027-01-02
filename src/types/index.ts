@@ -132,6 +132,8 @@ export interface Usuario {
   dni?: string | null;
   /** Gerentes y subgerentes que no están en Gestionate: entran sin DNI */
   cargoAutoridad?: string | null;
+  /** Persona nueva que aún no está en Gestionate: entra mientras se vincula */
+  dniPendiente?: string | null;
   personal?: { estado: string; cargo: string; subgerencia: string } | null;
   roles?: { rol: { id: number; nombre: string } }[];
   enLinea?: boolean;
@@ -142,6 +144,7 @@ export interface Usuario {
 export interface CreateUsuarioDto {
   dni?: string;
   cargoAutoridad?: string | null;
+  dniPendiente?: string;
   username: string;
   email: string;
   password: string;

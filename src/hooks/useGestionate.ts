@@ -18,6 +18,8 @@ export function useGestionate() {
   const [personal,      setPersonal]      = useState<PersonalGestionate | null>(null);
   const [loading,       setLoading]       = useState(false);
   const [error,         setError]         = useState('');
+  /** El DNI no existe allí: puede ser una persona nueva */
+  const [noExiste,      setNoExiste]      = useState(false);
   const [nombreResults, setNombreResults] = useState<PersonalGestionate[]>([]);
   const [nombreLoading, setNombreLoading] = useState(false);
   // Descarta respuestas que llegan tarde, de una búsqueda anterior
@@ -27,6 +29,7 @@ export function useGestionate() {
     turno.current++;
     setPersonal(null);
     setError('');
+    setNoExiste(false);
     setLoading(false);
     setNombreResults([]);
     setNombreLoading(false);
@@ -41,7 +44,9 @@ export function useGestionate() {
       if (mio === turno.current) setPersonal(data.data);
     } catch (e: any) {
       const msg = e?.response?.data?.message;
-      if (mio === turno.current) setError(typeof msg === 'string' ? msg : 'No se pudo consultar Gestionate');
+      if (mio !== turno.current) return;
+      setError(typeof msg === 'string' ? msg : 'No se pudo consultar Gestionate');
+      setNoExiste(e?.response?.status === 404);
     } finally {
       if (mio === turno.current) setLoading(false);
     }
@@ -67,5 +72,5 @@ export function useGestionate() {
     setPersonal(p);
   }, [limpiar]);
 
-  return { personal, loading, error, nombreResults, nombreLoading, buscarPorDni, buscarPorNombre, seleccionar, limpiar };
+  return { personal, loading, error, noExiste, nombreResults, nombreLoading, buscarPorDni, buscarPorNombre, seleccionar, limpiar };
 }

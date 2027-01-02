@@ -91,8 +91,10 @@ function EstadoCuenta({ u }: { u: Usuario }) {
         ? ['De baja', 'No puede ingresar: no está activo en Gestionate', 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400']
         : !u.dni && u.cargoAutoridad
           ? ['Autoridad', `Puede ingresar: ${u.cargoAutoridad}, sin Gestionate`, 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400']
+        : u.dniPendiente
+          ? ['Por vincular', `Puede ingresar: DNI ${u.dniPendiente}, aún sin vincular con Gestionate`, 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400']
         : !u.dni && u.username !== 'admin'
-          ? ['Sin vincular', 'No puede ingresar: edita la cuenta y busca su DNI', 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400']
+          ? ['Sin acceso', 'No puede ingresar: edita la cuenta y busca su DNI', 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400']
           : ['Activo', u.dni ? 'Puede ingresar' : 'Cuenta de emergencia: entra sin estar en Gestionate', 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'];
   return <span title={motivo} className={`text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${color}`}>{texto}</span>;
 }
@@ -139,10 +141,13 @@ function UsuariosCecom() {
 
   // Persona de Gestionate: al crear, o al vincular una cuenta que no tiene DNI
   const [dni, setDni]               = useState('');
-  const { personal: persona, loading: searching, error: dniError, buscarPorDni, limpiar: limpiarPersona } = useGestionate();
+  const { personal: persona, loading: searching, error: dniError, noExiste, buscarPorDni, limpiar: limpiarPersona } = useGestionate();
   const [showPassword, setShowPassword] = useState(false);
   // Gerentes y subgerentes que no están en Gestionate: cargo en lugar de DNI
   const [autoridad, setAutoridad]       = useState(false);
+  // Persona nueva que Gestionate aún no tiene: se crea con su DNI por vincular
+  const [nueva, setNueva]               = useState(false);
+  const aMano = autoridad || nueva;
 
   // Debounce búsqueda → resetea a página 1
   useEffect(() => {
@@ -195,6 +200,7 @@ function UsuariosCecom() {
     limpiarPersona();
     setShowPassword(false);
     setAutoridad(false);
+    setNueva(false);
     setOpen(true);
   }
 
@@ -211,8 +217,9 @@ function UsuariosCecom() {
       habilitado: u.habilitado !== false,
       roles: u.roles?.map((r) => r.rol.nombre).filter(Boolean) || [],
     });
-    setDni('');
+    setDni(u.dniPendiente ?? '');
     limpiarPersona();
+    setNueva(false);
     setAutoridad(!u.dni && !!u.cargoAutoridad);
     setOpen(true);
   }
@@ -249,12 +256,14 @@ function UsuariosCecom() {
   function handleDniChange(e: React.ChangeEvent<HTMLInputElement>) {
     const value = e.target.value.replace(/\D/g, '').slice(0, 8);
     setDni(value);
+    setNueva(false);
     limpiarPersona();
     if (!editing) setForm(EMPTY);
   }
 
   function cambiarTipo(esAutoridad: boolean) {
     setAutoridad(esAutoridad);
+    setNueva(false);
     setDni('');
     limpiarPersona();
     setShowPassword(esAutoridad);
@@ -277,18 +286,18 @@ function UsuariosCecom() {
     });
   }
 
-  const faltaAutoridad = autoridad && !(form.cargoAutoridad?.trim() && form.nombres?.trim() && form.apellidos?.trim() && form.username && form.email);
+  const faltanDatos = aMano && !((nueva || form.cargoAutoridad?.trim()) && form.nombres?.trim() && form.apellidos?.trim() && form.username && form.email);
 
   async function handleSubmit() {
     try {
       if (editing) {
         const { password, cargoAutoridad, ...rest } = form;
-        await updateMutation.mutateAsync({ id: editing.id, ...rest, ...(editing.dni || !esAdmin ? {} : { cargoAutoridad: autoridad ? cargoAutoridad : null }), ...(persona ? { dni: persona.dni } : {}), ...(password ? { password } : {}) });
+        await updateMutation.mutateAsync({ id: editing.id, ...rest, ...(editing.dni || !esAdmin ? {} : { cargoAutoridad: autoridad ? cargoAutoridad : null }), ...(persona ? { dni: persona.dni } : nueva ? { dniPendiente: dni } : {}), ...(password ? { password } : {}) });
         toast.success('Usuario actualizado');
       } else {
         // Con DNI, el backend toma los nombres de Gestionate
         const { nombres, apellidos, ...dto } = form;
-        await createMutation.mutateAsync(autoridad ? form : dto);
+        await createMutation.mutateAsync(autoridad ? form : nueva ? { ...form, dniPendiente: dni } : dto);
         toast.success('Usuario creado');
       }
       setOpen(false);
@@ -332,6 +341,7 @@ function UsuariosCecom() {
           <option value="en_linea">En línea ahora</option>
           <option value="con_acceso">Pueden ingresar</option>
           <option value="sin_acceso">No pueden ingresar</option>
+          <option value="por_vincular">Por vincular</option>
           <option value="sin_rol">Sin rol</option>
         </select>
         <button
@@ -541,7 +551,14 @@ function UsuariosCecom() {
                     {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Buscar'}
                   </Button>
                 </div>
-                {dniError && <p className="text-xs text-red-500">{dniError}</p>}
+                {nueva
+                  ? <p className="text-xs text-amber-600 dark:text-amber-400">Podrá ingresar. Te quedará un aviso en la campana para vincularla.</p>
+                  : dniError && <p className="text-xs text-red-500">{dniError}</p>}
+                {noExiste && !nueva && esAdmin && dni !== editing?.dniPendiente && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setNueva(true); if (!editing) setShowPassword(true); }}>
+                    Es personal nuevo: {editing ? 'dejarlo' : 'crearlo'} sin vincular
+                  </Button>
+                )}
                 {persona && (
                   <p className="text-xs text-green-600">
                     {persona.nombres} {persona.apellidos} · {persona.cargo} · {persona.subgerencia}
@@ -594,8 +611,8 @@ function UsuariosCecom() {
               </>
             )}
 
-            {/* Campos editables: al editar, o al crear una autoridad */}
-            {(editing || autoridad) && (
+            {/* Campos editables: al editar, o al crear a quien no está en Gestionate */}
+            {(editing || aMano) && (
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
@@ -625,7 +642,7 @@ function UsuariosCecom() {
             )}
 
             {/* Área: define qué incidencias ve */}
-            {(editing || persona || autoridad) && esAdmin && (
+            {(editing || persona || aMano) && esAdmin && (
               <div className="space-y-1">
                 <Label htmlFor="usuario-area">Área</Label>
                 <select
@@ -643,7 +660,7 @@ function UsuariosCecom() {
             )}
 
             {/* Roles */}
-            {(editing || persona || autoridad) && (
+            {(editing || persona || aMano) && (
               <div className="space-y-2">
                 <Label>Rol <span className="text-red-500">*</span></Label>
                 {editing?.id === miId && (
@@ -687,7 +704,7 @@ function UsuariosCecom() {
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
             <Button
               onClick={handleSubmit}
-              disabled={isSaving || (!editing && !persona && !autoridad) || faltaAutoridad || (autoridad && !editing && form.password.length < 6) || !form.roles?.length}
+              disabled={isSaving || (!editing && !persona && !aMano) || faltanDatos || (aMano && !editing && form.password.length < 6) || !form.roles?.length}
               className="bg-green-600 hover:bg-green-700 disabled:opacity-50"
             >
               {isSaving ? 'Guardando...' : editing ? 'Actualizar' : 'Crear'}

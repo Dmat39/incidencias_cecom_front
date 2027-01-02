@@ -100,7 +100,7 @@ const CAMPOS: Record<string, string> = {
   nombres: 'Nombres', apellidos: 'Apellidos', username: 'Usuario', email: 'Correo', correo: 'Correo',
   correoActual: 'Correo actual', correoPedido: 'Correo pedido',
   apoyoConvenio: 'Apoyo de convenio', participacionMotorizados: 'Motorizados',
-  tipoMotos: 'Tipo de motos', cargoSerenoId: 'Cargo', cargoAutoridad: 'Cargo de autoridad', estado: 'Estado', motivo: 'Motivo',
+  tipoMotos: 'Tipo de motos', cargoSerenoId: 'Cargo', cargoAutoridad: 'Cargo de autoridad', dniPendiente: 'DNI por vincular', estado: 'Estado', motivo: 'Motivo',
   ip: 'IP', ruta: 'Ruta', id: 'ID', origen: 'Origen', preincidenciaId: 'Pre-incidencia',
   reporte: 'Reporte', reportante: 'Reportante', dni: 'DNI', tipo: 'Tipo',
   rol: 'Rol', error: 'Error', estado_anterior: 'Estado anterior',
